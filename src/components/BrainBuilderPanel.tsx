@@ -1,0 +1,106 @@
+import React, { useState } from 'react';
+import { ArrowRight, CheckCircle2, Clipboard, Code2, Loader2, Sparkles, X } from 'lucide-react';
+
+type BrainPlan = {
+  appName: string; appType: string; summary: string; features: string[];
+  architecture: string[]; acceptanceCriteria: string[];
+  specialists: { role: string; responsibility: string }[];
+};
+type BrainFile = { path: string; language: string; content: string; purpose: string };
+type BrainResult = {
+  plan: BrainPlan; files: BrainFile[]; setup: string[]; runCommand: string;
+  review: { score: number; strengths: string[]; issues: string[]; verification: string[]; readyForPreview: boolean };
+  providers: string[]; executionNote: string;
+};
+type Props = { onClose: () => void };
+
+export function BrainBuilderPanel({ onClose }: Props) {
+  const [prompt, setPrompt] = useState('');
+  const [target, setTarget] = useState('web-app');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<BrainResult | null>(null);
+  const [selectedFile, setSelectedFile] = useState(0);
+  const [copied, setCopied] = useState('');
+
+  const build = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (prompt.trim().length < 12) { setError('Describe the app in a little more detail (at least 12 characters).'); return; }
+    setBusy(true); setError(''); setResult(null);
+    try {
+      const response = await fetch('/api/brain/build-app', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: prompt.trim(), target }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'The AI Brain could not complete this build.');
+      setResult(data as BrainResult);
+      setSelectedFile(0);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Build request failed.');
+    } finally { setBusy(false); }
+  };
+
+  const copy = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(label);
+    } catch { setError('Clipboard access was blocked by this browser.'); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm">
+      <section className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-cyan-400/20 bg-[#101521] text-slate-100 shadow-2xl">
+        <header className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl bg-gradient-to-br from-violet-500 to-cyan-400 p-2"><Sparkles className="h-5 w-5 text-white" /></div>
+            <div><h2 className="text-sm font-bold tracking-wide">OMINI AI BRAIN</h2><p className="text-xs text-slate-400">Autonomous application planning · building · review</p></div>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close AI Brain" className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white"><X className="h-5 w-5" /></button>
+        </header>
+        <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[340px_minmax(0,1fr)]">
+          <form onSubmit={build} className="flex flex-col gap-3">
+            <label className="text-xs font-semibold text-slate-300" htmlFor="brain-prompt">What should Omini build?</label>
+            <textarea id="brain-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={8} maxLength={4000} placeholder="Describe the complete app, who it serves, its main screens, and what users should be able to do..." className="w-full resize-y rounded-xl border border-white/10 bg-[#1a2231] p-3 text-sm leading-relaxed text-white outline-none focus:border-cyan-400/60" />
+            <label className="text-xs font-semibold text-slate-300" htmlFor="brain-target">Application type</label>
+            <select id="brain-target" value={target} onChange={(e) => setTarget(e.target.value)} className="rounded-lg border border-white/10 bg-[#1a2231] px-3 py-2.5 text-sm text-white">
+              <option value="web-app">Web application</option><option value="mobile-web">Mobile-first web app</option><option value="dashboard">Dashboard</option><option value="api">Backend API</option><option value="game">Game</option><option value="general">Choose for me</option>
+            </select>
+            <button disabled={busy} className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-500 px-4 py-3 text-sm font-bold text-white disabled:opacity-60">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+              {busy ? 'BRAIN IS BUILDING…' : 'BUILD APPLICATION'}
+            </button>
+            <div className="rounded-xl border border-white/8 bg-white/[0.03] p-3 text-xs leading-relaxed text-slate-400">
+              <p className="mb-1 font-semibold text-slate-200">How the brain works</p>
+              <p>Product planner → specialist implementation team → independent QA and security review.</p>
+            </div>
+            {error && <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</p>}
+          </form>
+          <div className="min-h-[300px] overflow-hidden rounded-xl border border-white/10 bg-[#0b1019]">
+            {!result && !busy && <div className="flex h-full min-h-[300px] flex-col items-center justify-center gap-3 p-8 text-center"><Code2 className="h-10 w-10 text-cyan-400/70" /><p className="text-sm font-semibold text-slate-200">Your project workspace is ready</p><p className="max-w-sm text-xs leading-relaxed text-slate-500">Describe an application and the brain will return an architecture plan, starter source files, setup steps, and an honest QA review.</p></div>}
+            {busy && <div className="flex min-h-[300px] flex-col items-center justify-center gap-3"><Loader2 className="h-8 w-8 animate-spin text-cyan-400" /><p className="text-sm text-slate-300">Coordinating specialist agents…</p><p className="text-xs text-slate-500">Planning · implementation · independent review</p></div>}
+            {result && <div className="flex h-full min-h-0 flex-col">
+              <div className="border-b border-white/10 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-lg font-bold">{result.plan.appName}</h3><p className="text-xs text-slate-400">{result.plan.appType}</p></div><span className="rounded-full border border-cyan-400/25 bg-cyan-400/10 px-3 py-1 text-xs text-cyan-200">QA score {result.review.score}/100</span></div>
+                <p className="mt-2 text-sm leading-relaxed text-slate-300">{result.plan.summary}</p>
+                <div className="mt-3 flex flex-wrap gap-1.5">{result.plan.specialists.map((agent) => <span key={agent.role} title={agent.responsibility} className="rounded-md bg-white/5 px-2 py-1 text-[10px] text-slate-300">{agent.role}</span>)}</div>
+              </div>
+              <div className="grid min-h-0 flex-1 lg:grid-cols-[210px_minmax(0,1fr)]">
+                <nav className="border-b border-white/10 p-2 lg:border-b-0 lg:border-r">{result.files.map((file, index) => <button key={file.path} type="button" onClick={() => setSelectedFile(index)} className={`mb-1 w-full truncate rounded-lg px-3 py-2 text-left text-xs ${selectedFile === index ? 'bg-cyan-500/15 text-cyan-200' : 'text-slate-400 hover:bg-white/5'}`}>{file.path}</button>)}</nav>
+                <div className="min-w-0 overflow-auto p-3">
+                  {result.files[selectedFile] && <><div className="mb-2 flex items-center justify-between gap-2"><div><p className="text-xs font-semibold text-slate-200">{result.files[selectedFile].path}</p><p className="text-[10px] text-slate-500">{result.files[selectedFile].purpose}</p></div><button type="button" onClick={() => copy(result.files[selectedFile].content, result.files[selectedFile].path)} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-slate-300"><Clipboard className="h-3 w-3" />{copied === result.files[selectedFile].path ? 'Copied' : 'Copy file'}</button></div><pre className="max-h-[42vh] overflow-auto rounded-lg bg-black/35 p-3 text-[11px] leading-relaxed text-slate-300"><code>{result.files[selectedFile].content}</code></pre></>}
+                </div>
+              </div>
+              <div className="border-t border-white/10 p-4">
+                <div className="mb-2 flex items-center gap-2 text-xs font-semibold">{result.review.readyForPreview ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : <ArrowRight className="h-4 w-4 text-amber-400" />} Independent review</div>
+                {result.review.issues.length > 0 && <ul className="mb-2 list-disc space-y-1 pl-5 text-[11px] text-amber-200">{result.review.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul>}
+                <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] text-slate-500">{result.executionNote}</p><button type="button" onClick={() => copy(result.files.map((f) => `// FILE: ${f.path}\n${f.content}`).join('\n\n'), 'all-files')} className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/25 px-3 py-2 text-xs text-cyan-200"><Clipboard className="h-3 w-3" />{copied === 'all-files' ? 'Copied all files' : 'Copy all source'}</button></div>
+                <p className="mt-2 text-[10px] text-slate-500">Run command: <code className="text-slate-300">{result.runCommand}</code> · Providers: {result.providers.join(' → ')}</p>
+              </div>
+            </div>}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
