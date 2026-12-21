@@ -21,7 +21,7 @@ test('rejects case-insensitive duplicate paths', () => {
 test('enforces file-count and source-size budgets', () => {
   assert.throws(() => normalizeGeneratedFiles(Array.from({ length: 13 }, (_, i) => file('f' + i + '.ts'))), /between 1 and 12/);
   assert.throws(() => normalizeGeneratedFiles([file('large.ts', 'x'.repeat(18_001))]), /18,000-character/);
-  assert.throws(() => normalizeGeneratedFiles([file('a.ts', 'x'.repeat(18_000)), file('b.ts', 'y'.repeat(18_000)), file('c.ts', 'z'.repeat(18_000)), file('d.ts', 'w'.repeat(18_000)), file('e.ts', 'v'.repeat(18_000)), file('f.ts', 'u'.repeat(10_001))]), /100,000-character/);
+  assert.throws(() => normalizeGeneratedFiles([file('a.ts', 'x'.repeat(18_000)), file('b.ts', 'y'.repeat(18_000)), file('c.ts', 'z'.repeat(18_000)), file('d.ts', 'w'.repeat(18_000)), file('e.ts', 'v'.repeat(18_000)), file('f.ts', 'u'.repeat(10_001))]), /too large/);
 });
 
 test('allows installed package imports but catches missing relative imports', () => {
