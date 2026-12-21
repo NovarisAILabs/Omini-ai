@@ -16,6 +16,7 @@ type BrainResult = {
   agentCatalog?: { count: number; divisions: string[]; source: string };
 };
 type Props = { onClose: () => void };
+type SavedWorkspace = { id: string; savedAt: string; name: string; result: BrainResult };
 function crc32(bytes: Uint8Array): number {
   let crc = 0xffffffff;
   for (const byte of bytes) {
@@ -98,6 +99,16 @@ export function BrainBuilderPanel({ onClose }: Props) {
   const [copied, setCopied] = useState('');
   const [workspaceSaved, setWorkspaceSaved] = useState(false);
   const [workspaceMessage, setWorkspaceMessage] = useState('');
+  const [savedWorkspaces, setSavedWorkspaces] = useState<SavedWorkspace[]>(() => {
+    try {
+      const raw = localStorage.getItem('omini-ai-brain-workspaces-v2');
+      if (raw) { const parsed = JSON.parse(raw); return Array.isArray(parsed) ? parsed.filter((item) => item?.id && item?.result?.files && item?.result?.plan).slice(0, 10) : []; }
+      const legacy = localStorage.getItem('omini-ai-brain-workspace-v1');
+      if (legacy) { const parsed = JSON.parse(legacy); return parsed?.result?.files ? [{ id: 'legacy-' + (parsed.savedAt || 'saved'), savedAt: parsed.savedAt || new Date().toISOString(), name: parsed.result.plan.appName || 'Saved project', result: parsed.result }] : []; }
+    } catch { /* Ignore invalid browser-local workspace data. */ }
+    return [];
+  });
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState('');
   const [activePane, setActivePane] = useState<'code' | 'preview'>('code');
 
   const build = async (event: React.FormEvent) => {
@@ -124,30 +135,40 @@ export function BrainBuilderPanel({ onClose }: Props) {
   const saveWorkspace = () => {
     if (!result) return;
     try {
-      const payload = { version: 1, savedAt: new Date().toISOString(), result };
-      localStorage.setItem('omini-ai-brain-workspace-v1', JSON.stringify(payload));
+      const savedAt = new Date().toISOString();
+      const existing = savedWorkspaces.filter((item) => item.name !== result.plan.appName);
+      const entry: SavedWorkspace = { id: globalThis.crypto?.randomUUID?.() || String(Date.now()), savedAt, name: result.plan.appName || 'Untitled project', result };
+      const next = [entry, ...existing].slice(0, 10);
+      localStorage.setItem('omini-ai-brain-workspaces-v2', JSON.stringify(next));
+      setSavedWorkspaces(next);
+      setSelectedWorkspaceId(entry.id);
       setWorkspaceSaved(true);
-      setWorkspaceMessage('Project saved in this browser on this device.');
+      setWorkspaceMessage('Project saved locally. Your 10 most recent projects are kept in this browser.');
     } catch {
       setWorkspaceMessage('Could not save locally. Download the project ZIP instead.');
     }
   };
 
   const restoreWorkspace = () => {
+    const selected = savedWorkspaces.find((item) => item.id === selectedWorkspaceId) || savedWorkspaces[0];
+    if (!selected) { setWorkspaceMessage('No locally saved projects were found in this browser.'); return; }
+    setResult(selected.result);
+    setSelectedFile(0);
+    setActivePane('code');
+    setWorkspaceSaved(true);
+    setWorkspaceMessage('Restored ' + selected.name + ' from this browser.');
+  };
+
+  const deleteWorkspace = () => {
+    const next = savedWorkspaces.filter((item) => item.id !== selectedWorkspaceId);
     try {
-      const raw = localStorage.getItem('omini-ai-brain-workspace-v1');
-      if (!raw) { setWorkspaceMessage('No locally saved project was found in this browser.'); return; }
-      const payload = JSON.parse(raw) as { version?: number; result?: BrainResult };
-      if (payload.version !== 1 || !payload.result || !Array.isArray(payload.result.files) || !payload.result.plan) {
-        throw new Error('Invalid saved project');
-      }
-      setResult(payload.result);
-      setSelectedFile(0);
-      setActivePane('code');
-      setWorkspaceSaved(true);
-      setWorkspaceMessage('Restored the project saved in this browser.');
+      localStorage.setItem('omini-ai-brain-workspaces-v2', JSON.stringify(next));
+      setSavedWorkspaces(next);
+      setSelectedWorkspaceId(next[0]?.id || '');
+      setWorkspaceSaved(false);
+      setWorkspaceMessage('Saved project removed from this browser.');
     } catch {
-      setWorkspaceMessage('The saved local project could not be read.');
+      setWorkspaceMessage('Could not update the local project list.');
     }
   };
 
@@ -225,7 +246,7 @@ export function BrainBuilderPanel({ onClose }: Props) {
               <div className="border-t border-white/10 p-4">
                 <div className="mb-2 flex items-center gap-2 text-xs font-semibold">{result.staticValidation?.passed ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : <ArrowRight className="h-4 w-4 text-amber-400" />} Static source checks · {result.staticValidation?.passed ? "passed" : "review needed"}</div>{result.staticValidation && <div className="mb-3 rounded-lg border border-white/10 bg-white/[0.03] p-3"><ul className="space-y-1 text-[10px] text-slate-400">{result.staticValidation.checks.map((item, i) => <li key={i}>✓ {item}</li>)}</ul>{result.staticValidation.issues.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-4 text-[10px] text-amber-200">{result.staticValidation.issues.map((item, i) => <li key={i}>{item}</li>)}</ul>}</div>}<div className="mb-2 flex items-center gap-2 text-xs font-semibold">{result.review.readyForPreview ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : <ArrowRight className="h-4 w-4 text-amber-400" />} Independent review</div>
                 {result.review.issues.length > 0 && <ul className="mb-2 list-disc space-y-1 pl-5 text-[11px] text-amber-200">{result.review.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul>}
-                <div className="flex flex-wrap items-center justify-between gap-2"><button type="button" onClick={saveWorkspace} className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/25 px-3 py-2 text-xs text-cyan-200">{workspaceSaved ? 'Saved on this device' : 'Save workspace'}</button><button type="button" onClick={restoreWorkspace} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300">Restore saved</button><button type="button" onClick={() => { const readme = "# " + result.plan.appName + "\n\n" + result.plan.summary + "\n\n## Setup\n" + result.setup.map((step) => "- " + step).join("\n") + "\n\nRun: " + result.runCommand + "\n"; const files = [...result.files, { path: "README.md", language: "markdown", purpose: "Project setup", content: readme }]; const url = URL.createObjectURL(createProjectZip(files)); const link = document.createElement("a"); link.href = url; link.download = result.plan.appName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".zip"; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 30000); }} className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/25 px-3 py-2 text-xs text-emerald-200">Download project ZIP</button><p className="text-[10px] text-slate-500">{result.executionNote}</p><button type="button" onClick={() => copy(result.files.map((f) => `// FILE: ${f.path}\n${f.content}`).join('\n\n'), 'all-files')} className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/25 px-3 py-2 text-xs text-cyan-200"><Clipboard className="h-3 w-3" />{copied === 'all-files' ? 'Copied all files' : 'Copy all source'}</button></div>
+                <div className="flex flex-wrap items-center justify-between gap-2"><button type="button" onClick={saveWorkspace} className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/25 px-3 py-2 text-xs text-cyan-200">{workspaceSaved ? 'Save update' : 'Save workspace'}</button><select aria-label="Saved projects" value={selectedWorkspaceId} onChange={(event) => setSelectedWorkspaceId(event.target.value)} className="max-w-[180px] rounded-lg border border-white/10 bg-[#1a2231] px-2 py-2 text-xs text-slate-300"><option value="">Saved projects ({savedWorkspaces.length})</option>{savedWorkspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button type="button" onClick={restoreWorkspace} disabled={savedWorkspaces.length === 0} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 disabled:opacity-40">Restore</button><button type="button" onClick={deleteWorkspace} disabled={!selectedWorkspaceId} className="inline-flex items-center gap-1 rounded-lg border border-rose-400/20 px-3 py-2 text-xs text-rose-200 disabled:opacity-40">Delete saved</button><button type="button" onClick={() => { const readme = "# " + result.plan.appName + "\n\n" + result.plan.summary + "\n\n## Setup\n" + result.setup.map((step) => "- " + step).join("\n") + "\n\nRun: " + result.runCommand + "\n"; const files = [...result.files, { path: "README.md", language: "markdown", purpose: "Project setup", content: readme }]; const url = URL.createObjectURL(createProjectZip(files)); const link = document.createElement("a"); link.href = url; link.download = result.plan.appName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".zip"; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 30000); }} className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/25 px-3 py-2 text-xs text-emerald-200">Download project ZIP</button><p className="text-[10px] text-slate-500">{result.executionNote}</p><button type="button" onClick={() => copy(result.files.map((f) => `// FILE: ${f.path}\n${f.content}`).join('\n\n'), 'all-files')} className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/25 px-3 py-2 text-xs text-cyan-200"><Clipboard className="h-3 w-3" />{copied === 'all-files' ? 'Copied all files' : 'Copy all source'}</button></div>
                 {workspaceMessage && <p role="status" className="mt-2 text-[10px] text-cyan-200/80">{workspaceMessage}</p>}<p className="mt-2 text-[10px] text-slate-500">Run command: <code className="text-slate-300">{result.runCommand}</code> · Providers: {result.providers.join(' → ')}</p>
               </div>
             </div>}
