@@ -14,10 +14,12 @@ const PORT = Number(process.env.PORT) || 3000;
 const app = express();
 app.use(express.json({ limit: '2mb' }));
 
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-});
+const ai = process.env.GEMINI_API_KEY?.trim()
+  ? new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    })
+  : null;
 
 type AiInteractionOptions = {
   model: string;
@@ -30,7 +32,7 @@ type AiInteractionOptions = {
 
 async function createAiInteraction(options: AiInteractionOptions): Promise<{ output_text: string; provider: 'gemini' | 'groq' }> {
   let geminiError: unknown;
-  if (process.env.GEMINI_API_KEY?.trim()) {
+  if (ai && process.env.GEMINI_API_KEY?.trim()) {
     try {
       const result = await ai.interactions.create(options as never);
       const output = result.output_text?.trim();
