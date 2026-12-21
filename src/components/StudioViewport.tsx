@@ -526,6 +526,26 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     let playerObj = buildPlayerCharacter('#1e2636', '#38bdf8');
     scene.add(playerObj.root);
     const playerPos = new THREE.Vector3(0, 0, 14);
+    let physicsWorld: import('../engine/physicsWorld').StudioPhysicsWorld | null = null;
+    let physicsBuildId = 0;
+    let physicsFailed = false;
+    const rebuildPhysics = async (bp: GameBlueprint) => {
+      const buildId = ++physicsBuildId;
+      try {
+        const { StudioPhysicsWorld } = await import('../engine/physicsWorld');
+        const nextWorld = await StudioPhysicsWorld.create(bp);
+        if (disposed || buildId !== physicsBuildId) { nextWorld.dispose(); return; }
+        physicsWorld?.dispose();
+        physicsWorld = nextWorld;
+        physicsWorld.setPosition([playerPos.x, playerPos.y, playerPos.z]);
+        physicsFailed = false;
+      } catch (error) {
+        physicsWorld?.dispose();
+        physicsWorld = null;
+        physicsFailed = true;
+        console.warn('[StudioPhysics] Rapier unavailable; using safe movement fallback.', error);
+      }
+    };
     let playerYaw = 0; // 0 faces -Z down the avenue
     let jumpVel = 0;
     let grounded = true;
@@ -674,6 +694,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       gameState.clip = Number.isFinite(ammoParts[0]) && ammoParts[0] > 0 ? ammoParts[0] : 30;
       gameState.reserve = Number.isFinite(ammoParts[1]) && ammoParts[1] >= 0 ? ammoParts[1] : 120;
 
+      void rebuildPhysics(bp);
       for (const e of bp.entities) {
         if (e.type === 'player') {
           scene.remove(playerObj.root);
@@ -935,28 +956,35 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       const fwd = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
       const side = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
       const moving = fwd !== 0 || side !== 0;
+      const wasGrounded = grounded;
+      const moveSpeed = speedRef.current * (keys.has('shift') ? 1.5 : 1.0);
+      const moveX = moving ? (side / Math.max(1, Math.hypot(side, fwd))) * moveSpeed * dt : 0;
+      const moveZ = moving ? (-fwd / Math.max(1, Math.hypot(side, fwd))) * moveSpeed * dt : 0;
       if (moving) {
-        const sp = speedRef.current * (keys.has('shift') ? 1.5 : 1.0) * dt;
-        playerPos.x = THREE.MathUtils.clamp(playerPos.x + side * sp, -8.2, 8.2);
-        playerPos.z = THREE.MathUtils.clamp(playerPos.z - fwd * sp, -48, 26);
         playerYaw = THREE.MathUtils.lerp(playerYaw, Math.atan2(-side, fwd), 0.14);
         playerObj.leftLeg.rotation.x = Math.sin(t * 11) * 0.45;
         playerObj.rightLeg.rotation.x = -Math.sin(t * 11) * 0.45;
-        if (grounded && playModeRef.current) gameAudio.playFootstep();
+        if (wasGrounded && playModeRef.current) gameAudio.playFootstep();
       } else {
         playerObj.leftLeg.rotation.x *= 0.85;
         playerObj.rightLeg.rotation.x *= 0.85;
       }
 
-      if (!grounded) {
-        jumpVel -= 19.6 * gravityRef.current * dt;
-        playerPos.y += jumpVel * dt;
-        if (playerPos.y <= 0) {
-          playerPos.y = 0;
-          jumpVel = 0;
-          grounded = true;
+      if (!grounded) jumpVel -= 19.6 * gravityRef.current * dt;
+      if (physicsWorld) {
+        const result = physicsWorld.move([playerPos.x, playerPos.y, playerPos.z], [moveX, moveZ], jumpVel, dt);
+        playerPos.set(result.position[0], result.position[1], result.position[2]);
+        grounded = result.grounded;
+        jumpVel = result.verticalVelocity;
+      } else {
+        playerPos.x = THREE.MathUtils.clamp(playerPos.x + moveX, -8.2, 8.2);
+        playerPos.z = THREE.MathUtils.clamp(playerPos.z + moveZ, -48, 26);
+        if (!grounded) {
+          playerPos.y += jumpVel * dt;
+          if (playerPos.y <= 0) { playerPos.y = 0; jumpVel = 0; grounded = true; }
         }
       }
+      if (grounded && !wasGrounded && jumpVel <= 0) jumpVel = 0;
 
       playerObj.root.position.copy(playerPos);
       playerObj.root.rotation.y = playerYaw;
@@ -1079,6 +1107,9 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
 
     return () => {
       disposed = true;
+      physicsBuildId += 1;
+      physicsWorld?.dispose();
+      physicsWorld = null;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       window.removeEventListener('resize', onResize);
