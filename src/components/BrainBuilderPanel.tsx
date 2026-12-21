@@ -14,6 +14,71 @@ type BrainResult = {
   agentCatalog?: { count: number; divisions: string[]; source: string };
 };
 type Props = { onClose: () => void };
+function crc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function createProjectZip(files: BrainFile[]): Blob {
+  const encoder = new TextEncoder();
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let localOffset = 0;
+  for (const file of files) {
+    const name = encoder.encode(file.path);
+    const data = encoder.encode(file.content);
+    const checksum = crc32(data);
+    const local = new Uint8Array(30 + name.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint32(14, checksum, true);
+    lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true);
+    lv.setUint16(26, name.length, true);
+    lv.setUint16(28, 0, true);
+    local.set(name, 30);
+    localParts.push(local, data);
+
+    const central = new Uint8Array(46 + name.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint32(16, checksum, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, name.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, localOffset, true);
+    central.set(name, 46);
+    centralParts.push(central);
+    localOffset += local.length + data.length;
+  }
+  const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, files.length, true);
+  ev.setUint16(10, files.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, localOffset, true);
+  ev.setUint16(20, 0, true);
+  return new Blob([...localParts, ...centralParts, end], { type: 'application/zip' });
+}
+
 
 export function BrainBuilderPanel({ onClose }: Props) {
   const [prompt, setPrompt] = useState('');
@@ -96,7 +161,7 @@ export function BrainBuilderPanel({ onClose }: Props) {
               <div className="border-t border-white/10 p-4">
                 <div className="mb-2 flex items-center gap-2 text-xs font-semibold">{result.review.readyForPreview ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : <ArrowRight className="h-4 w-4 text-amber-400" />} Independent review</div>
                 {result.review.issues.length > 0 && <ul className="mb-2 list-disc space-y-1 pl-5 text-[11px] text-amber-200">{result.review.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul>}
-                <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] text-slate-500">{result.executionNote}</p><button type="button" onClick={() => copy(result.files.map((f) => `// FILE: ${f.path}\n${f.content}`).join('\n\n'), 'all-files')} className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/25 px-3 py-2 text-xs text-cyan-200"><Clipboard className="h-3 w-3" />{copied === 'all-files' ? 'Copied all files' : 'Copy all source'}</button></div>
+                <div className="flex flex-wrap items-center justify-between gap-2"><button type="button" onClick={() => { const readme = "# " + result.plan.appName + "\n\n" + result.plan.summary + "\n\n## Setup\n" + result.setup.map((step) => "- " + step).join("\n") + "\n\nRun: " + result.runCommand + "\n"; const files = [...result.files, { path: "README.md", language: "markdown", purpose: "Project setup", content: readme }]; const url = URL.createObjectURL(createProjectZip(files)); const link = document.createElement("a"); link.href = url; link.download = result.plan.appName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".zip"; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 30000); }} className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/25 px-3 py-2 text-xs text-emerald-200">Download project ZIP</button><p className="text-[10px] text-slate-500">{result.executionNote}</p><button type="button" onClick={() => copy(result.files.map((f) => `// FILE: ${f.path}\n${f.content}`).join('\n\n'), 'all-files')} className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/25 px-3 py-2 text-xs text-cyan-200"><Clipboard className="h-3 w-3" />{copied === 'all-files' ? 'Copied all files' : 'Copy all source'}</button></div>
                 <p className="mt-2 text-[10px] text-slate-500">Run command: <code className="text-slate-300">{result.runCommand}</code> · Providers: {result.providers.join(' → ')}</p>
               </div>
             </div>}
