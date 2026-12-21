@@ -95,6 +95,8 @@ export function BrainBuilderPanel({ onClose }: Props) {
   const [result, setResult] = useState<BrainResult | null>(null);
   const [selectedFile, setSelectedFile] = useState(0);
   const [copied, setCopied] = useState('');
+  const [workspaceSaved, setWorkspaceSaved] = useState(false);
+  const [workspaceMessage, setWorkspaceMessage] = useState('');
 
   const build = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -109,9 +111,40 @@ export function BrainBuilderPanel({ onClose }: Props) {
       if (!response.ok) throw new Error(data.error || 'The AI Brain could not complete this build.');
       setResult(data as BrainResult);
       setSelectedFile(0);
+      setWorkspaceSaved(false);
+      setWorkspaceMessage('Build complete. Save this project to keep a local copy on this device.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Build request failed.');
     } finally { setBusy(false); }
+  };
+
+  const saveWorkspace = () => {
+    if (!result) return;
+    try {
+      const payload = { version: 1, savedAt: new Date().toISOString(), result };
+      localStorage.setItem('omini-ai-brain-workspace-v1', JSON.stringify(payload));
+      setWorkspaceSaved(true);
+      setWorkspaceMessage('Project saved in this browser on this device.');
+    } catch {
+      setWorkspaceMessage('Could not save locally. Download the project ZIP instead.');
+    }
+  };
+
+  const restoreWorkspace = () => {
+    try {
+      const raw = localStorage.getItem('omini-ai-brain-workspace-v1');
+      if (!raw) { setWorkspaceMessage('No locally saved project was found in this browser.'); return; }
+      const payload = JSON.parse(raw) as { version?: number; result?: BrainResult };
+      if (payload.version !== 1 || !payload.result || !Array.isArray(payload.result.files) || !payload.result.plan) {
+        throw new Error('Invalid saved project');
+      }
+      setResult(payload.result);
+      setSelectedFile(0);
+      setWorkspaceSaved(true);
+      setWorkspaceMessage('Restored the project saved in this browser.');
+    } catch {
+      setWorkspaceMessage('The saved local project could not be read.');
+    }
   };
 
   const downloadFile = (file: BrainFile) => {
@@ -188,8 +221,8 @@ export function BrainBuilderPanel({ onClose }: Props) {
               <div className="border-t border-white/10 p-4">
                 <div className="mb-2 flex items-center gap-2 text-xs font-semibold">{result.review.readyForPreview ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : <ArrowRight className="h-4 w-4 text-amber-400" />} Independent review</div>
                 {result.review.issues.length > 0 && <ul className="mb-2 list-disc space-y-1 pl-5 text-[11px] text-amber-200">{result.review.issues.map((issue, i) => <li key={i}>{issue}</li>)}</ul>}
-                <div className="flex flex-wrap items-center justify-between gap-2"><button type="button" onClick={() => { const readme = "# " + result.plan.appName + "\n\n" + result.plan.summary + "\n\n## Setup\n" + result.setup.map((step) => "- " + step).join("\n") + "\n\nRun: " + result.runCommand + "\n"; const files = [...result.files, { path: "README.md", language: "markdown", purpose: "Project setup", content: readme }]; const url = URL.createObjectURL(createProjectZip(files)); const link = document.createElement("a"); link.href = url; link.download = result.plan.appName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".zip"; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 30000); }} className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/25 px-3 py-2 text-xs text-emerald-200">Download project ZIP</button><p className="text-[10px] text-slate-500">{result.executionNote}</p><button type="button" onClick={() => copy(result.files.map((f) => `// FILE: ${f.path}\n${f.content}`).join('\n\n'), 'all-files')} className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/25 px-3 py-2 text-xs text-cyan-200"><Clipboard className="h-3 w-3" />{copied === 'all-files' ? 'Copied all files' : 'Copy all source'}</button></div>
-                <p className="mt-2 text-[10px] text-slate-500">Run command: <code className="text-slate-300">{result.runCommand}</code> · Providers: {result.providers.join(' → ')}</p>
+                <div className="flex flex-wrap items-center justify-between gap-2"><button type="button" onClick={saveWorkspace} className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/25 px-3 py-2 text-xs text-cyan-200">{workspaceSaved ? 'Saved on this device' : 'Save workspace'}</button><button type="button" onClick={restoreWorkspace} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300">Restore saved</button><button type="button" onClick={() => { const readme = "# " + result.plan.appName + "\n\n" + result.plan.summary + "\n\n## Setup\n" + result.setup.map((step) => "- " + step).join("\n") + "\n\nRun: " + result.runCommand + "\n"; const files = [...result.files, { path: "README.md", language: "markdown", purpose: "Project setup", content: readme }]; const url = URL.createObjectURL(createProjectZip(files)); const link = document.createElement("a"); link.href = url; link.download = result.plan.appName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + ".zip"; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 30000); }} className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/25 px-3 py-2 text-xs text-emerald-200">Download project ZIP</button><p className="text-[10px] text-slate-500">{result.executionNote}</p><button type="button" onClick={() => copy(result.files.map((f) => `// FILE: ${f.path}\n${f.content}`).join('\n\n'), 'all-files')} className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/25 px-3 py-2 text-xs text-cyan-200"><Clipboard className="h-3 w-3" />{copied === 'all-files' ? 'Copied all files' : 'Copy all source'}</button></div>
+                {workspaceMessage && <p role="status" className="mt-2 text-[10px] text-cyan-200/80">{workspaceMessage}</p>}<p className="mt-2 text-[10px] text-slate-500">Run command: <code className="text-slate-300">{result.runCommand}</code> · Providers: {result.providers.join(' → ')}</p>
               </div>
             </div>}
           </div>
