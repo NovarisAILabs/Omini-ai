@@ -94,6 +94,7 @@ export function BrainBuilderPanel({ onClose }: Props) {
   const [prompt, setPrompt] = useState('');
   const [target, setTarget] = useState('web-app');
   const [busy, setBusy] = useState(false);
+  const [validationBusy, setValidationBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<BrainResult | null>(null);
   const [selectedFile, setSelectedFile] = useState(0);
@@ -144,6 +145,30 @@ export function BrainBuilderPanel({ onClose }: Props) {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Build request failed.');
     } finally { setBusy(false); }
+  };
+
+  const validateProject = async () => {
+    if (!result) return;
+    setValidationBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/brain/validate-project', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ files: result.files }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Source validation failed.');
+      setResult((current) => current ? { ...current, staticValidation: data.staticValidation } : current);
+      setWorkspaceSaved(false);
+      setWorkspaceMessage(data.staticValidation.passed
+        ? 'Edited source passed all available static checks. A real compiler build has not been run.'
+        : 'Static checks found issues. Review the findings below before exporting.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Source validation failed.');
+    } finally {
+      setValidationBusy(false);
+    }
   };
 
   const saveWorkspace = () => {
@@ -215,6 +240,14 @@ export function BrainBuilderPanel({ onClose }: Props) {
       };
     });
     setWorkspaceSaved(false);
+    setResult((current) => current ? {
+      ...current,
+      staticValidation: {
+        passed: false,
+        checks: current.staticValidation?.checks || [],
+        issues: ['Source was edited after the last validation. Run Validate source to refresh these results.'],
+      },
+    } : current);
   };
 
   return (
@@ -266,7 +299,7 @@ export function BrainBuilderPanel({ onClose }: Props) {
               <div className="grid min-h-0 flex-1 lg:grid-cols-[210px_minmax(0,1fr)]">
                 <nav className="border-b border-white/10 p-2 lg:border-b-0 lg:border-r">{result.files.map((file, index) => <button key={file.path} type="button" onClick={() => setSelectedFile(index)} className={`mb-1 w-full truncate rounded-lg px-3 py-2 text-left text-xs ${selectedFile === index ? 'bg-cyan-500/15 text-cyan-200' : 'text-slate-400 hover:bg-white/5'}`}>{file.path}</button>)}</nav>
                 <div className="min-w-0 overflow-auto p-3">
-                  {result.files[selectedFile] && <><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold text-slate-200">{result.files[selectedFile].path}</p><p className="text-[10px] text-slate-500">{result.files[selectedFile].purpose}</p></div><div className="flex flex-wrap gap-1.5"><button type="button" onClick={() => setActivePane('code')} className={`rounded-md border px-2 py-1.5 text-[10px] ${activePane === 'code' ? 'border-cyan-400/30 text-cyan-200' : 'border-white/10 text-slate-400'}`}>Code</button><button type="button" onClick={() => { setActivePane('code'); setEditingFile((current) => !current); }} className="rounded-md border border-violet-400/25 px-2 py-1.5 text-[10px] text-violet-200">{editingFile ? 'Done editing' : 'Edit source'}</button>{result.files.some((file) => /\.html?$/i.test(file.path)) && <button type="button" onClick={() => setActivePane('preview')} className={`rounded-md border px-2 py-1.5 text-[10px] ${activePane === 'preview' ? 'border-emerald-400/30 text-emerald-200' : 'border-white/10 text-slate-400'}`}>Preview HTML</button>}<button type="button" onClick={() => copy(result.files[selectedFile].content, result.files[selectedFile].path)} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-slate-300"><Clipboard className="h-3 w-3" />{copied === result.files[selectedFile].path ? 'Copied' : 'Copy file'}</button><button type="button" onClick={() => downloadFile(result.files[selectedFile])} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-cyan-400/20 px-2 py-1.5 text-[10px] text-cyan-200">Download file</button></div></div>{activePane === 'code' ? (editingFile ? <textarea aria-label={`Edit ${result.files[selectedFile].path}`} value={result.files[selectedFile].content} onChange={(event) => updateSelectedFileContent(event.target.value)} spellCheck={false} className="min-h-[42vh] w-full resize-y rounded-lg border border-violet-400/20 bg-black/35 p-3 font-mono text-[11px] leading-relaxed text-slate-200 outline-none focus:border-violet-400/50" /> : <pre className="max-h-[42vh] overflow-auto rounded-lg bg-black/35 p-3 text-[11px] leading-relaxed text-slate-300"><code>{result.files[selectedFile].content}</code></pre>) : /\.html?$/i.test(result.files[selectedFile].path) ? <div className="overflow-hidden rounded-lg border border-white/10 bg-white"><iframe ref={previewFrameRef} title={`Preview of ${result.files[selectedFile].path}`} sandbox="allow-scripts" referrerPolicy="no-referrer" onLoad={() => setPreviewDiagnostics([])} className="h-[48vh] min-h-[280px] w-full" srcDoc={buildHtmlPreview(result.files, result.files[selectedFile].path)} />{previewDiagnostics.length > 0 && <div role="status" className="mt-2 rounded-lg border border-amber-400/25 bg-amber-400/5 p-3 text-[10px] text-amber-100"><p className="mb-1 font-semibold">Preview runtime diagnostics</p><ul className="list-disc space-y-1 pl-4">{previewDiagnostics.map((message, index) => <li key={index}>{message}</li>)}</ul></div>}</div> : <p className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-4 text-xs text-amber-100">Live preview is currently available for standalone HTML files. React/TypeScript projects still need a real isolated build step before they can be previewed.</p>}</>}
+                  {result.files[selectedFile] && <><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold text-slate-200">{result.files[selectedFile].path}</p><p className="text-[10px] text-slate-500">{result.files[selectedFile].purpose}</p></div><div className="flex flex-wrap gap-1.5"><button type="button" onClick={() => setActivePane('code')} className={`rounded-md border px-2 py-1.5 text-[10px] ${activePane === 'code' ? 'border-cyan-400/30 text-cyan-200' : 'border-white/10 text-slate-400'}`}>Code</button><button type="button" onClick={validateProject} disabled={validationBusy} className="rounded-md border border-emerald-400/25 px-2 py-1.5 text-[10px] text-emerald-200 disabled:opacity-50">{validationBusy ? 'Checking…' : 'Validate source'}</button><button type="button" onClick={() => { setActivePane('code'); setEditingFile((current) => !current); }} className="rounded-md border border-violet-400/25 px-2 py-1.5 text-[10px] text-violet-200">{editingFile ? 'Done editing' : 'Edit source'}</button>{result.files.some((file) => /\.html?$/i.test(file.path)) && <button type="button" onClick={() => setActivePane('preview')} className={`rounded-md border px-2 py-1.5 text-[10px] ${activePane === 'preview' ? 'border-emerald-400/30 text-emerald-200' : 'border-white/10 text-slate-400'}`}>Preview HTML</button>}<button type="button" onClick={() => copy(result.files[selectedFile].content, result.files[selectedFile].path)} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-slate-300"><Clipboard className="h-3 w-3" />{copied === result.files[selectedFile].path ? 'Copied' : 'Copy file'}</button><button type="button" onClick={() => downloadFile(result.files[selectedFile])} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-cyan-400/20 px-2 py-1.5 text-[10px] text-cyan-200">Download file</button></div></div>{activePane === 'code' ? (editingFile ? <textarea aria-label={`Edit ${result.files[selectedFile].path}`} value={result.files[selectedFile].content} onChange={(event) => updateSelectedFileContent(event.target.value)} spellCheck={false} className="min-h-[42vh] w-full resize-y rounded-lg border border-violet-400/20 bg-black/35 p-3 font-mono text-[11px] leading-relaxed text-slate-200 outline-none focus:border-violet-400/50" /> : <pre className="max-h-[42vh] overflow-auto rounded-lg bg-black/35 p-3 text-[11px] leading-relaxed text-slate-300"><code>{result.files[selectedFile].content}</code></pre>) : /\.html?$/i.test(result.files[selectedFile].path) ? <div className="overflow-hidden rounded-lg border border-white/10 bg-white"><iframe ref={previewFrameRef} title={`Preview of ${result.files[selectedFile].path}`} sandbox="allow-scripts" referrerPolicy="no-referrer" onLoad={() => setPreviewDiagnostics([])} className="h-[48vh] min-h-[280px] w-full" srcDoc={buildHtmlPreview(result.files, result.files[selectedFile].path)} />{previewDiagnostics.length > 0 && <div role="status" className="mt-2 rounded-lg border border-amber-400/25 bg-amber-400/5 p-3 text-[10px] text-amber-100"><p className="mb-1 font-semibold">Preview runtime diagnostics</p><ul className="list-disc space-y-1 pl-4">{previewDiagnostics.map((message, index) => <li key={index}>{message}</li>)}</ul></div>}</div> : <p className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-4 text-xs text-amber-100">Live preview is currently available for standalone HTML files. React/TypeScript projects still need a real isolated build step before they can be previewed.</p>}</>}
                 </div>
               </div>
               <div className="border-t border-white/10 p-4">
