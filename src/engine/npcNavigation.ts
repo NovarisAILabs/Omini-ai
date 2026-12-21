@@ -2,6 +2,8 @@ import {
   ArriveBehavior,
   EntityManager,
   FleeBehavior,
+  GameEntity,
+  ObstacleAvoidanceBehavior,
   SeekBehavior,
   Vector3,
   Vehicle,
@@ -16,6 +18,7 @@ interface NpcAgent {
   arrive: ArriveBehavior;
   wander: WanderBehavior;
   flee: FleeBehavior;
+  avoidance: ObstacleAvoidanceBehavior;
   state: NpcBrainState;
   attitude: string;
   baseSpeed: number;
@@ -29,6 +32,18 @@ export class NpcNavigationSystem {
   private readonly manager = new EntityManager();
   private readonly target = new Vector3();
   private readonly agents = new Map<string, NpcAgent>();
+  private readonly obstacles: GameEntity[] = [];
+
+  setObstacles(items: Array<{ position: [number, number, number]; radius: number }>): void {
+    this.obstacles.length = 0;
+    for (const item of items.slice(0, 160)) {
+      const obstacle = new GameEntity();
+      obstacle.position.set(item.position[0], item.position[1], item.position[2]);
+      obstacle.boundingRadius = Math.max(0.5, Math.min(30, item.radius));
+      this.obstacles.push(obstacle);
+    }
+    for (const entry of this.agents.values()) entry.avoidance.obstacles = this.obstacles;
+  }
 
   register(id: string, position: [number, number, number], attitude: string): void {
     this.remove(id);
@@ -40,16 +55,20 @@ export class NpcNavigationSystem {
     const arrive = new ArriveBehavior(this.target);
     const wander = new WanderBehavior();
     const flee = new FleeBehavior(this.target);
+    const avoidance = new ObstacleAvoidanceBehavior(this.obstacles);
+    avoidance.weight = 2.2;
     seek.active = false;
     arrive.active = false;
     wander.active = true;
     flee.active = false;
+    avoidance.active = true;
     vehicle.steering.add(seek);
     vehicle.steering.add(arrive);
     vehicle.steering.add(wander);
     vehicle.steering.add(flee);
+    vehicle.steering.add(avoidance);
     this.manager.add(vehicle);
-    this.agents.set(id, { vehicle, seek, arrive, wander, flee, state: 'patrol', attitude, baseSpeed: 2.8 });
+    this.agents.set(id, { vehicle, seek, arrive, wander, flee, avoidance, state: 'patrol', attitude, baseSpeed: 2.8 });
   }
 
   remove(id: string): void {
@@ -81,6 +100,7 @@ export class NpcNavigationSystem {
         if (distance < 2.8) {
           entry.state = 'attack';
           vehicle.maxSpeed = 0;
+          vehicle.velocity.set(0, 0, 0);
         } else {
           entry.state = 'chase';
           vehicle.maxSpeed = entry.baseSpeed * 1.15;
@@ -106,8 +126,7 @@ export class NpcNavigationSystem {
         wander.active = true;
       }
     }
-    if (enabled) this.manager.update(Math.min(Math.max(delta, 0), 0.05));
-    else this.manager.update(Math.min(Math.max(delta, 0), 0.05));
+    this.manager.update(Math.min(Math.max(delta, 0), 0.05));
   }
 
   getPosition(id: string): [number, number, number] | null {
