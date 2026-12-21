@@ -1008,17 +1008,22 @@ type BrainStaticValidation = { passed: boolean; checks: string[]; issues: string
 function validateBrainFiles(files: Array<{ path: string; language: string; content: string }>): BrainStaticValidation {
   const issues: string[] = [];
   const checks: string[] = [];
-  const paths = new Set(files.map((file) => file.path));
-  if (paths.size !== files.length) issues.push('Two or more generated files use the same path.');
-  else checks.push('Generated file paths are unique.');
+  const paths = new Set(files.map((file) => file.path.toLowerCase()));
+  if (paths.size !== files.length) issues.push('Two or more generated files use the same path (case-insensitive).');
+  else checks.push('Generated file paths are unique, including case-insensitive collisions.');
+  const totalCharacters = files.reduce((sum, file) => sum + file.content.length, 0);
+  if (totalCharacters > 100_000) issues.push('Generated source exceeds the 100,000-character project budget.');
+  else checks.push('Generated source is within the 100,000-character project budget.');
+  if (files.some((file) => file.content.includes(String.fromCharCode(0)))) issues.push('A generated file contains a NUL byte and cannot be safely treated as text.');
+  else checks.push('Generated files contain text-safe content.');
   const candidatesFor = (base: string) => [base, ...['.ts', '.tsx', '.js', '.jsx', '.json', '.css', '.scss', '.html'].map((ext) => base + ext), ...['index.ts', 'index.tsx', 'index.js', 'index.jsx'].map((name) => base.replace(/\/$/, '') + '/' + name)];
   for (const file of files) {
-    const imports = file.content.matchAll(/(?:from\s*|import\s*\()\s*['\"](\.[^'\"]+)['\"]/g);
+    const imports = file.content.matchAll(/(?:from\s*|import\s*\()\s*['"]([^'"]+)['"]/g);
     for (const match of imports) {
       const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file.path), match[1]));
-      if (!candidatesFor(resolved).some((candidate) => paths.has(candidate))) issues.push(file.path + ' imports missing local module ' + match[1] + '.');
+      if (!candidatesFor(resolved).some((candidate) => paths.has(candidate.toLowerCase()))) issues.push(file.path + ' imports missing local module ' + match[1] + '.');
     }
-    if (/(?:api[_-]?key|client[_-]?secret|password|access[_-]?token)\s*[:=]\s*['\"][^'\"]{12,}['\"]/i.test(file.content)) issues.push(file.path + ' may contain a hard-coded credential; move secrets to a server-side environment variable.');
+    if (/(?:api[_-]?key|client[_-]?secret|password|access[_-]?token)\s*[:=]\s*['"][^'"]{12,}['"]/i.test(file.content)) issues.push(file.path + ' may contain a hard-coded credential; move secrets to a server-side environment variable.');
   }
   checks.push('Relative imports were checked against generated files.');
   checks.push('Generated source was scanned for obvious hard-coded credentials.');
@@ -1106,11 +1111,17 @@ app.post('/api/brain/build-app', async (req, res) => {
       providers.push(repairResult.provider);
       build = parseBrainJson(repairResult.output_text, BrainFilesSchema);
     }
-    const normalizeBrainFiles = (files: typeof build.files) => files.map((file) => {
-      const normalized = file.path.replaceAll(String.fromCharCode(92), '/').replace(/^\.\/+/, '');
-      if (!normalized || normalized.startsWith('/') || normalized.split('/').some((part) => part === '..') || /^[a-z]+:/i.test(normalized)) throw new Error('AI Brain produced an unsafe project path.');
-      return { ...file, path: normalized };
-    });
+    const normalizeBrainFiles = (files: typeof build.files) => {
+      const normalizedFiles = files.map((file) => {
+        const normalized = file.path.replaceAll(String.fromCharCode(92), '/').replace(/^\.\/+/, '');
+        if (!normalized || normalized.startsWith('/') || normalized.split('/').some((part) => part === '..' || part === '.') || /^[a-z]+:/i.test(normalized) || normalized.includes(String.fromCharCode(0))) throw new Error('AI Brain produced an unsafe project path.');
+        return { ...file, path: normalized };
+      });
+      const totalCharacters = normalizedFiles.reduce((sum, file) => sum + file.content.length, 0);
+      if (totalCharacters > 100_000) throw new Error('Generated project is too large. Please shorten the requested application and try again.');
+      if (new Set(normalizedFiles.map((file) => file.path.toLowerCase())).size !== normalizedFiles.length) throw new Error('Generated project contains duplicate file paths.');
+      return normalizedFiles;
+    };
     let safeFiles = normalizeBrainFiles(build.files);
     const firstValidation = validateBrainFiles(safeFiles);
     let staticValidation = firstValidation;
