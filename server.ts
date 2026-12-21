@@ -32,7 +32,7 @@ async function createAiInteraction(options: AiInteractionOptions): Promise<{ out
   let geminiError: unknown;
   if (process.env.GEMINI_API_KEY?.trim()) {
     try {
-      const result = await createAiInteraction(options as never);
+      const result = await ai.interactions.create(options as never);
       const output = result.output_text?.trim();
       if (output) return { output_text: output, provider: 'gemini' };
       throw new Error('Gemini returned an empty response.');
@@ -48,7 +48,7 @@ async function createAiInteraction(options: AiInteractionOptions): Promise<{ out
   }
 
   const schemaText = options.response_format?.schema
-    ? `\\nReturn JSON matching this schema exactly: ${JSON.stringify(options.response_format.schema)}`
+    ? `\nReturn JSON matching this schema exactly: ${JSON.stringify(options.response_format.schema)}`
     : '';
   const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
@@ -61,7 +61,7 @@ async function createAiInteraction(options: AiInteractionOptions): Promise<{ out
       temperature: 0.35,
       response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: `${options.system_instruction}${schemaText}\\nOutput only valid JSON. Do not use Markdown fences.` },
+        { role: 'system', content: `${options.system_instruction}${schemaText}\nOutput only valid JSON. Do not use Markdown fences.` },
         { role: 'user', content: options.input },
       ],
     }),
