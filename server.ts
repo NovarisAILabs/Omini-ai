@@ -19,6 +19,64 @@ const ai = new GoogleGenAI({
   httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
 });
 
+type AiInteractionOptions = {
+  model: string;
+  system_instruction: string;
+  input: string;
+  generation_config?: Record<string, unknown>;
+  response_format?: { schema?: unknown; [key: string]: unknown };
+  store?: boolean;
+};
+
+async function createAiInteraction(options: AiInteractionOptions): Promise<{ output_text: string; provider: 'gemini' | 'groq' }> {
+  let geminiError: unknown;
+  if (process.env.GEMINI_API_KEY?.trim()) {
+    try {
+      const result = await createAiInteraction(options as never);
+      const output = result.output_text?.trim();
+      if (output) return { output_text: output, provider: 'gemini' };
+      throw new Error('Gemini returned an empty response.');
+    } catch (error) {
+      geminiError = error;
+      console.warn('[AI] Gemini request failed; attempting Groq fallback.');
+    }
+  }
+
+  if (!process.env.GROQ_API_KEY?.trim()) {
+    if (geminiError) throw geminiError;
+    throw new Error('No AI provider is configured. Add GEMINI_API_KEY or GROQ_API_KEY to the server environment.');
+  }
+
+  const schemaText = options.response_format?.schema
+    ? `\\nReturn JSON matching this schema exactly: ${JSON.stringify(options.response_format.schema)}`
+    : '';
+  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: process.env.GROQ_MODEL?.trim() || 'llama-3.3-70b-versatile',
+      temperature: 0.35,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: `${options.system_instruction}${schemaText}\\nOutput only valid JSON. Do not use Markdown fences.` },
+        { role: 'user', content: options.input },
+      ],
+    }),
+    signal: AbortSignal.timeout(90_000),
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 500);
+    throw new Error(`Groq fallback failed (${response.status}): ${detail}`);
+  }
+  const payload = await response.json() as { choices?: Array<{ message?: { content?: string | null } }> };
+  const output = payload.choices?.[0]?.message?.content?.trim();
+  if (!output) throw new Error('Groq returned an empty response.');
+  return { output_text: output, provider: 'groq' };
+}
+
 function extractGeminiError(err: unknown): { status: number; message: string } {
   const raw = err instanceof Error ? err.message : String(err);
   if (/API_KEY_INVALID|API key not valid/i.test(raw)) {
@@ -217,7 +275,7 @@ app.post('/api/agents/generate-world', async (req, res) => {
   }
 
   try {
-    const interaction = await ai.interactions.create({
+    const interaction = await createAiInteraction({
       model: 'gemini-helium',
       system_instruction:
         'You are the OmniVerse Engine multi-agent 3D game director combining three specialists: World Architect (biome, terrain heightfield, sky/fog/sun lighting harmony), Level Designer (layout of 6-10 distinct structures spread across radius 6 to 34 around origin with zero collisions, grounding y=0 unless floating monolith), and Narrative Director (2-3 distinct adaptive AI NPCs placed near origin radius 4 to 11 with rich personalities, goals, and 3 meaningful dialogue choices each, plus 2 playable quests). Use realistic cinematic AAA color palettes with warm/cool contrast. Avoid garish neon pink/cyan palettes. Use valid 6-digit hex colors (#rrggbb). Keep fogDensity between 0.005 and 0.016, terrainAmplitude between 1.2 and 5.5, terrainFrequency between 0.02 and 0.055, sunIntensity between 1.5 and 3.0, foliageCount 0-70, rockCount 20-70.',
@@ -354,7 +412,7 @@ app.post('/api/agents/generate-asset', async (req, res) => {
   }
 
   try {
-    const interaction = await ai.interactions.create({
+    const interaction = await createAiInteraction({
       model: 'gemini-helium',
       system_instruction:
         'You are a senior hard-surface 3D procedural modeler for OmniVerse Engine. Construct a cohesive, multi-part articulated 3D asset from 7 to 14 primitive parts grounded at y=0 (minimum bottom around y=0, total height roughly 2.0 to 4.5 units). Use three silhouette scales: primary body, secondary sub-assemblies (wings, shoulders, dome, turret, legs, plinth), and crisp accent trim/optics. Vary roughness by >= 0.25 and metalness between adjacent parts for physically based realism. Only use valid 6-digit hex colors (#rrggbb). Avoid overly bright neon colors; use refined charcoal, gunmetal, anodized bronze, brushed titanium, travertine, ceramic, and selective warm amber or sapphire emissive accents.',
@@ -449,7 +507,7 @@ app.post('/api/agents/npc-chat', async (req, res) => {
     .join('\n');
 
   try {
-    const interaction = await ai.interactions.create({
+    const interaction = await createAiInteraction({
       model: 'gemini-helium',
       system_instruction: `You are ${npc.name}, a dynamic adaptive AI NPC inside the 3D game world "${worldTitle}".
 World summary: ${worldSummary}
@@ -550,7 +608,7 @@ app.post('/api/agents/generate-csg', async (req, res) => {
   }
 
   try {
-    const interaction = await ai.interactions.create({
+    const interaction = await createAiInteraction({
       model: 'gemini-helium',
       system_instruction:
         'You are a Boolean CSG sculpting specialist writing recipes for three-bvh-csg (an in-browser Blender modifier stack). Build a single carved solid from 1 base shape and 4 to 8 boolean operations (`union`, `subtract`, `intersect`). Use `subtract` to cut real holes, archways, windows, bores, slits, and recessed vents. Keep dimensions balanced around 2-4 units tall grounded near y=0. Valid shapes: `box`, `cylinder`, `sphere`, `cone`, `torus`. Return valid 6-digit hex material color.',
@@ -891,6 +949,8 @@ const STUDIO_GAME_JSON_SCHEMA = {
 app.get('/api/studio/status', (_req, res) => {
   res.json({
     geminiActive: Boolean(process.env.GEMINI_API_KEY?.trim()),
+    groqConfigured: Boolean(process.env.GROQ_API_KEY?.trim()),
+    activeProvider: process.env.GEMINI_API_KEY?.trim() ? 'gemini' : process.env.GROQ_API_KEY?.trim() ? 'groq' : 'none',
     sketchfabConfigured: Boolean(process.env.SKETCHFAB_API_KEY?.trim() || process.env.SKETCHFAB_API_TOKEN?.trim()),
     freesoundConfigured: Boolean(process.env.FREESOUND_API_KEY?.trim()),
     polyHavenReady: true,
@@ -905,7 +965,7 @@ app.post('/api/studio/generate-game', async (req, res) => {
   }
 
   try {
-    const interaction = await ai.interactions.create({
+    const interaction = await createAiInteraction({
       model: 'gemini-helium',
       system_instruction:
         'You are the AI Game Director engine inside Omniverse AI Game Studio. Whenever a user requests a game, output ONLY valid JSON matching the provided schema. Ensure at least 18 to 26 environmental structures, vehicles, enemies, and interactive props are generated per scene so every world looks rich, dense, architectural, and playable right away. Lay out streets or arenas cleanly along z from +18 (player spawn near [0,0,14]) toward -45 (horizon backdrop), keeping buildings flanking the sides (x around -14..-18 and +14..+18, y = scaleY/2 so grounded cleanly) and keeping the central avenue x in [-7, +7] open for vehicles, cover props, and enemies. Use `hover: true` for flying cars, drones, or airborne units. Provide vibrant cohesive PBR colors and glowing 6-digit hex emissive accents matching the requested mood.',
