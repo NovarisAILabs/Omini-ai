@@ -979,6 +979,7 @@ const BrainFilesSchema = z.object({
   setup: z.array(z.string().min(2).max(220)).max(12),
   runCommand: z.string().min(2).max(120),
 });
+const brainRateLimit = new Map<string, { count: number; resetAt: number }>();
 const BrainReviewSchema = z.object({
   score: z.number().min(0).max(100),
   strengths: z.array(z.string().max(180)).max(8),
@@ -993,6 +994,19 @@ function parseBrainJson<T extends z.ZodTypeAny>(raw: string, schema: T): z.infer
   return schema.parse(JSON.parse(cleaned.slice(start, end + 1)));
 }
 app.post('/api/brain/build-app', async (req, res) => {
+  const now = Date.now();
+  const clientKey = req.ip || req.socket.remoteAddress || 'unknown';
+  const currentLimit = brainRateLimit.get(clientKey);
+  if (currentLimit && currentLimit.resetAt > now && currentLimit.count >= 5) {
+    res.setHeader('Retry-After', String(Math.ceil((currentLimit.resetAt - now) / 1000)));
+    return res.status(429).json({ error: 'AI Brain build limit reached. Please try again in a few minutes.' });
+  }
+  brainRateLimit.set(clientKey, currentLimit && currentLimit.resetAt > now
+    ? { count: currentLimit.count + 1, resetAt: currentLimit.resetAt }
+    : { count: 1, resetAt: now + 10 * 60 * 1000 });
+  if (brainRateLimit.size > 2000) {
+    for (const [key, value] of brainRateLimit) if (value.resetAt <= now) brainRateLimit.delete(key);
+  }
   const parsed = BrainBuildRequestSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Describe the application in at least 12 characters (maximum 4,000).' });
   const providers: Array<'gemini' | 'groq'> = [];
@@ -1001,7 +1015,7 @@ app.post('/api/brain/build-app', async (req, res) => {
     const matchedSpecialists = selectAgencySpecialists(prompt, 6);
     const planResult = await createAiInteraction({
       model: 'gemini-helium',
-      system_instruction: 'You are Omini AI Brain, the principal software architect of an autonomous application-building system. Convert the request into a concrete buildable product plan. Delegate to specialist roles: product manager, UX designer, frontend engineer, backend engineer, data architect, accessibility reviewer, QA engineer. This must be a complete application, not a feature inside an unrelated game. Prefer simple, secure, maintainable architecture. Never invent credentials or claim external services are connected. Return only JSON with appName, appType, summary, features, architecture, acceptanceCriteria, specialists.',
+      system_instruction: 'You are Omini AI Brain, the principal software architect of an autonomous application-building system. Convert the request into a concrete buildable product plan. Delegate to specialist roles: product manager, UX designer, frontend engineer, backend engineer, data architect, accessibility reviewer, QA engineer. This must be a complete application, not a feature inside an unrelated game. For game requests, keep mechanics fictional and age-appropriate; do not generate real-world weapon instructions, realistic weapon operation, graphic violence, or dangerous challenges. Prefer simple, secure, maintainable architecture. Never invent credentials or claim external services are connected. Return only JSON with appName, appType, summary, features, architecture, acceptanceCriteria, specialists.',
       input: JSON.stringify({ request: prompt, target, constraints }),
       generation_config: { thinking_level: 'medium' },
       response_format: { type: 'text', mime_type: 'application/json' }, store: false,
@@ -1011,7 +1025,7 @@ app.post('/api/brain/build-app', async (req, res) => {
     plan.specialists = matchedSpecialists.map((agent) => ({ role: agent.name + ' · ' + agent.division, responsibility: agent.responsibility }));
     const buildResult = await createAiInteraction({
       model: 'gemini-helium',
-      system_instruction: 'You are the implementation squad coordinated by Omini AI Brain. Produce a coherent runnable starter application from the approved plan. Generate complete source files, not pseudocode. Default to lightweight Vite + React + TypeScript + CSS with no paid services and no secrets in client code. Include responsive accessible UI, useful loading/error/empty states, realistic local sample data when credentials are absent, and setup instructions. Keep imports consistent. Do not claim you ran a build. Use safe relative paths only; no path traversal, shell scripts, credential files, or destructive commands. Return only JSON with files (path, language, content, purpose), setup, runCommand. Maximum 12 files, 18,000 characters per file.',
+      system_instruction: 'You are the implementation squad coordinated by Omini AI Brain. Produce a coherent runnable starter application from the approved plan. Generate complete source files, not pseudocode. Default to lightweight Vite + React + TypeScript + CSS with no paid services and no secrets in client code. Include responsive accessible UI, useful loading/error/empty states, realistic local sample data when credentials are absent, and setup instructions. Never generate code that facilitates real-world weapon use, self-harm, illegal activity, or dangerous stunts; game mechanics must remain harmless and fictional. Keep imports consistent. Do not claim you ran a build. Use safe relative paths only; no path traversal, shell scripts, credential files, or destructive commands. Return only JSON with files (path, language, content, purpose), setup, runCommand. Maximum 12 files, 18,000 characters per file.',
       input: JSON.stringify({ originalRequest: prompt, target, constraints, approvedPlan: plan }),
       generation_config: { thinking_level: 'medium' },
       response_format: { type: 'text', mime_type: 'application/json' }, store: false,
@@ -1025,7 +1039,7 @@ app.post('/api/brain/build-app', async (req, res) => {
     });
     const reviewResult = await createAiInteraction({
       model: 'gemini-helium',
-      system_instruction: 'You are the independent QA and security reviewer in Omini AI Brain. Review proposed application files and plan. Identify concrete missing imports, broken wiring, unsafe patterns, accessibility gaps, and mismatches with acceptance criteria. You cannot execute code here, so never say tests/builds passed. Return only JSON with score (0-100), strengths, issues, verification (checks CI should run), readyForPreview.',
+      system_instruction: 'You are the independent QA and security reviewer in Omini AI Brain. Review proposed application files and plan. Identify concrete missing imports, broken wiring, unsafe patterns, accessibility gaps, age-safety concerns, and mismatches with acceptance criteria. You cannot execute code here, so never say tests/builds passed. Return only JSON with score (0-100), strengths, issues, verification (checks CI should run), readyForPreview.',
       input: JSON.stringify({ plan, files: safeFiles.map((file) => ({ path: file.path, language: file.language, purpose: file.purpose, content: file.content.slice(0, 7000) })) }),
       generation_config: { thinking_level: 'low' },
       response_format: { type: 'text', mime_type: 'application/json' }, store: false,
