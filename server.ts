@@ -1150,6 +1150,26 @@ app.post('/api/brain/build-app', async (req, res) => {
   }
 });
 
+app.post('/api/brain/validate-project', (req, res) => {
+  const schema = z.object({
+    files: z.array(z.object({
+      path: z.string().min(1).max(180),
+      language: z.string().min(1).max(32),
+      content: z.string().max(18000),
+      purpose: z.string().max(180).optional().default(''),
+    })).min(1).max(12),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Project must contain 1–12 valid source files.' });
+  try {
+    const safeFiles = normalizeGeneratedFiles(parsed.data.files);
+    const staticValidation = validateBrainFiles(safeFiles);
+    return res.json({ staticValidation, checkedFiles: safeFiles.length, checkedAt: new Date().toISOString() });
+  } catch (error) {
+    return res.status(400).json({ error: error instanceof Error ? error.message : 'Project validation failed.' });
+  }
+});
+
 app.get('/api/brain/agents', (req, res) => {
   const query = String(req.query.search || '').trim().toLowerCase();
   const agents = query ? AGENCY_SPECIALISTS.filter((agent) => (agent.name + ' ' + agent.division + ' ' + agent.id).toLowerCase().includes(query)) : AGENCY_SPECIALISTS;
