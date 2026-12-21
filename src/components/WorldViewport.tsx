@@ -661,6 +661,11 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         addContactShadow(worldGroup, s.scale * 1.65, s.position[0], gy, s.position[2]);
       }
 
+      npcNavigation.setObstacles(spec.structures.map((structure) => ({
+        position: structure.position,
+        radius: Math.max(1.5, structure.scale * 2.2),
+      })));
+
       for (const npc of spec.npcs) {
         const { group, speakingRing } = buildCharacterModel(npc.armorColor, npc.accentColor, true);
         const ny = groundHeightAt(npc.position[0], npc.position[2], spec.terrainAmplitude, spec.terrainFrequency);
