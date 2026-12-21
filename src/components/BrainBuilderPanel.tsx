@@ -9,7 +9,7 @@ type BrainPlan = {
 type BrainFile = { path: string; language: string; content: string; purpose: string };
 type BrainResult = {
   plan: BrainPlan; files: BrainFile[]; setup: string[]; runCommand: string;
-  specialistReports?: { role: string; decisions: string[]; implementationNotes: string[]; risks: string[] }[];
+  specialistReports?: { role: string; decisions: string[]; implementationNotes: string[]; risks: string[]; sourcePath?: string; profileLoaded?: boolean }[];
   review: { score: number; strengths: string[]; issues: string[]; verification: string[]; readyForPreview: boolean };
   providers: string[]; executionNote: string;
   agentCatalog?: { count: number; divisions: string[]; source: string };
@@ -209,7 +209,7 @@ export function BrainBuilderPanel({ onClose }: Props) {
                 {result.specialistReports && <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] p-3">
                   <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Specialist reports ({result.specialistReports.length} agents completed)</summary>
                   <div className="mt-3 grid gap-3 md:grid-cols-2">{result.specialistReports.map((report) => <div key={report.role} className="rounded-lg bg-black/20 p-3">
-                    <p className="mb-2 text-xs font-semibold text-slate-200">{report.role}</p>
+                    <p className="mb-1 text-xs font-semibold text-slate-200">{report.role}</p><p className="mb-2 text-[9px] text-slate-500">{report.profileLoaded ? 'Upstream agent profile loaded' : 'Role metadata fallback'}{report.sourcePath ? ' · ' + report.sourcePath : ''}</p>
                     <ul className="list-disc space-y-1 pl-4 text-[10px] text-slate-400">{report.decisions.map((item, i) => <li key={i}>{item}</li>)}</ul>
                     {report.risks.length > 0 && <p className="mt-2 text-[10px] text-amber-300">Risks: {report.risks.join(' · ')}</p>}
                   </div>)}</div>
