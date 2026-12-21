@@ -28,6 +28,7 @@ import {
 } from '../engine/proceduralAssets';
 import { buildCsgMesh } from '../engine/csgSculptor';
 import { gameAudio } from '../engine/audioEngine';
+import { NpcNavigationSystem } from '../engine/npcNavigation';
 
 interface ProjectedLabel {
   id: string;
@@ -288,6 +289,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     let terrainMeshRef: THREE.Mesh | null = null;
     let animatedParts: AnimatedPartEntry[] = [];
     const npcEntries = new Map<string, { group: THREE.Group; ring: THREE.Mesh; profile: NpcProfile; hitMesh: THREE.Mesh }>();
+    const npcNavigation = new NpcNavigationSystem();
     const playerEntries = new Map<string, { group: THREE.Group; ring: THREE.Mesh; targetPos: THREE.Vector3; targetRotY: number }>();
     const propEntries = new Map<string, THREE.Group>();
     const csgEntries = new Map<string, THREE.Group>();
@@ -516,6 +518,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     const rebuildWorld = (spec: WorldSpec) => {
       clearGroup(worldGroup);
       animatedParts = [];
+      npcNavigation.clear();
       npcEntries.clear();
       raycastTargets.length = 0;
 
@@ -674,6 +677,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         worldGroup.add(group);
         addContactShadow(worldGroup, 0.85, npc.position[0], ny, npc.position[2]);
         npcEntries.set(npc.id, { group, ring: speakingRing, profile: npc, hitMesh });
+        npcNavigation.register(npc.id, [npc.position[0], ny, npc.position[2]], npc.attitude);
       }
     };
 
@@ -902,12 +906,21 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         }
       }
 
+      npcNavigation.update(dt, [camera.position.x, camera.position.y - 2, camera.position.z], playModeRef.current);
       for (const [id, entry] of npcEntries) {
         const mat = entry.ring.material as THREE.MeshBasicMaterial;
         mat.opacity = id === selectedNpcRef.current ? 0.92 : 0.32;
+        const agentPosition = npcNavigation.getPosition(id);
+        if (agentPosition) {
+          entry.group.position.x = THREE.MathUtils.damp(entry.group.position.x, agentPosition[0], 5, dt);
+          entry.group.position.z = THREE.MathUtils.damp(entry.group.position.z, agentPosition[2], 5, dt);
+        }
         entry.group.position.y =
           groundHeightAt(entry.group.position.x, entry.group.position.z, worldRef.current.terrainAmplitude, worldRef.current.terrainFrequency) +
           Math.sin(elapsed * 1.5 + entry.group.position.x) * 0.025;
+        if (agentPosition && (npcNavigation.getState(id) === 'chase' || npcNavigation.getState(id) === 'attack')) {
+          entry.group.lookAt(camera.position.x, entry.group.position.y, camera.position.z);
+        }
       }
 
       for (const entry of playerEntries.values()) {
@@ -1105,6 +1118,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
     return () => {
       disposed = true;
+      npcNavigation.clear();
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       window.removeEventListener('resize', onResize);
