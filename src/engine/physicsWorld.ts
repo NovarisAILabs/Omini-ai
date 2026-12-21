@@ -90,6 +90,7 @@ export class StudioPhysicsWorld {
     dt: number,
   ): PhysicsMoveResult {
     if (this.disposed) return { position, grounded: position[1] <= 0, verticalVelocity };
+    this.world.timestep = Math.min(Math.max(dt, 1 / 120), 1 / 20);
     const current = this.body.translation();
     const desired = {
       x: planarDelta[0],
