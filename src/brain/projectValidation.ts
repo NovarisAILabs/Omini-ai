@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-export type GeneratedFile = { path: string; language?: string; content: string; [key: string]: unknown };
+export type GeneratedFile = { path: string; language?: string; content: string };
 export type ProjectValidation = { passed: boolean; checks: string[]; issues: string[] };
 
 export function normalizeGeneratedFiles<T extends GeneratedFile>(files: T[]): T[] {
