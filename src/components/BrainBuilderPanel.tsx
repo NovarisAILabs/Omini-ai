@@ -114,6 +114,18 @@ export function BrainBuilderPanel({ onClose }: Props) {
     } finally { setBusy(false); }
   };
 
+  const downloadFile = (file: BrainFile) => {
+    const blob = new Blob([file.content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = file.path.split('/').pop() || 'source.txt';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const copy = async (value: string, label: string) => {
     try {
       await navigator.clipboard.writeText(value);
@@ -170,7 +182,7 @@ export function BrainBuilderPanel({ onClose }: Props) {
               <div className="grid min-h-0 flex-1 lg:grid-cols-[210px_minmax(0,1fr)]">
                 <nav className="border-b border-white/10 p-2 lg:border-b-0 lg:border-r">{result.files.map((file, index) => <button key={file.path} type="button" onClick={() => setSelectedFile(index)} className={`mb-1 w-full truncate rounded-lg px-3 py-2 text-left text-xs ${selectedFile === index ? 'bg-cyan-500/15 text-cyan-200' : 'text-slate-400 hover:bg-white/5'}`}>{file.path}</button>)}</nav>
                 <div className="min-w-0 overflow-auto p-3">
-                  {result.files[selectedFile] && <><div className="mb-2 flex items-center justify-between gap-2"><div><p className="text-xs font-semibold text-slate-200">{result.files[selectedFile].path}</p><p className="text-[10px] text-slate-500">{result.files[selectedFile].purpose}</p></div><button type="button" onClick={() => copy(result.files[selectedFile].content, result.files[selectedFile].path)} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-slate-300"><Clipboard className="h-3 w-3" />{copied === result.files[selectedFile].path ? 'Copied' : 'Copy file'}</button></div><pre className="max-h-[42vh] overflow-auto rounded-lg bg-black/35 p-3 text-[11px] leading-relaxed text-slate-300"><code>{result.files[selectedFile].content}</code></pre></>}
+                  {result.files[selectedFile] && <><div className="mb-2 flex items-center justify-between gap-2"><div><p className="text-xs font-semibold text-slate-200">{result.files[selectedFile].path}</p><p className="text-[10px] text-slate-500">{result.files[selectedFile].purpose}</p></div><button type="button" onClick={() => copy(result.files[selectedFile].content, result.files[selectedFile].path)} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-slate-300"><Clipboard className="h-3 w-3" />{copied === result.files[selectedFile].path ? 'Copied' : 'Copy file'}</button><button type="button" onClick={() => downloadFile(result.files[selectedFile])} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-cyan-400/20 px-2 py-1.5 text-[10px] text-cyan-200">Download file</button></div><pre className="max-h-[42vh] overflow-auto rounded-lg bg-black/35 p-3 text-[11px] leading-relaxed text-slate-300"><code>{result.files[selectedFile].content}</code></pre></>}
                 </div>
               </div>
               <div className="border-t border-white/10 p-4">
