@@ -955,6 +955,88 @@ const STUDIO_GAME_JSON_SCHEMA = {
   ],
 };
 
+
+/* OMINI_AI_BRAIN_BUILDER_ROUTE */
+const BrainBuildRequestSchema = z.object({
+  prompt: z.string().trim().min(12).max(4000),
+  target: z.enum(['web-app', 'mobile-web', 'dashboard', 'game', 'api', 'general']).default('web-app'),
+  constraints: z.array(z.string().max(240)).max(12).default([]),
+});
+const BrainPlanSchema = z.object({
+  appName: z.string().min(2).max(80), appType: z.string().min(2).max(80),
+  summary: z.string().min(20).max(700),
+  features: z.array(z.string().min(3).max(180)).min(3).max(14),
+  architecture: z.array(z.string().min(3).max(220)).min(2).max(10),
+  acceptanceCriteria: z.array(z.string().min(3).max(180)).min(3).max(12),
+  specialists: z.array(z.object({ role: z.string().min(2).max(60), responsibility: z.string().min(5).max(180) })).min(3).max(8),
+});
+const BrainFilesSchema = z.object({
+  files: z.array(z.object({
+    path: z.string().min(1).max(160), language: z.string().min(1).max(32),
+    content: z.string().min(1).max(18000), purpose: z.string().min(3).max(180),
+  })).min(3).max(12),
+  setup: z.array(z.string().min(2).max(220)).max(12),
+  runCommand: z.string().min(2).max(120),
+});
+const BrainReviewSchema = z.object({
+  score: z.number().min(0).max(100),
+  strengths: z.array(z.string().max(180)).max(8),
+  issues: z.array(z.string().max(220)).max(10),
+  verification: z.array(z.string().max(180)).max(10),
+  readyForPreview: z.boolean(),
+});
+function parseBrainJson(raw, schema) {
+  const cleaned = raw.trim().replace(/^\u0060\u0060\u0060(?:json)?\\s*/i, '').replace(/\\s*\u0060\u0060\u0060$/, '');
+  const start = cleaned.indexOf('{'), end = cleaned.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error('AI Brain returned invalid structured output.');
+  return schema.parse(JSON.parse(cleaned.slice(start, end + 1)));
+}
+app.post('/api/brain/build-app', async (req, res) => {
+  const parsed = BrainBuildRequestSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Describe the application in at least 12 characters (maximum 4,000).' });
+  const providers = [];
+  try {
+    const { prompt, target, constraints } = parsed.data;
+    const planResult = await createAiInteraction({
+      model: 'gemini-helium',
+      system_instruction: 'You are Omini AI Brain, the principal software architect of an autonomous application-building system. Convert the request into a concrete buildable product plan. Delegate to specialist roles: product manager, UX designer, frontend engineer, backend engineer, data architect, accessibility reviewer, QA engineer. This must be a complete application, not a feature inside an unrelated game. Prefer simple, secure, maintainable architecture. Never invent credentials or claim external services are connected. Return only JSON with appName, appType, summary, features, architecture, acceptanceCriteria, specialists.',
+      input: JSON.stringify({ request: prompt, target, constraints }),
+      generation_config: { thinking_level: 'medium' },
+      response_format: { type: 'text', mime_type: 'application/json' }, store: false,
+    });
+    providers.push(planResult.provider);
+    const plan = parseBrainJson(planResult.output_text, BrainPlanSchema);
+    const buildResult = await createAiInteraction({
+      model: 'gemini-helium',
+      system_instruction: 'You are the implementation squad coordinated by Omini AI Brain. Produce a coherent runnable starter application from the approved plan. Generate complete source files, not pseudocode. Default to lightweight Vite + React + TypeScript + CSS with no paid services and no secrets in client code. Include responsive accessible UI, useful loading/error/empty states, realistic local sample data when credentials are absent, and setup instructions. Keep imports consistent. Do not claim you ran a build. Use safe relative paths only; no path traversal, shell scripts, credential files, or destructive commands. Return only JSON with files (path, language, content, purpose), setup, runCommand. Maximum 12 files, 18,000 characters per file.',
+      input: JSON.stringify({ originalRequest: prompt, target, constraints, approvedPlan: plan }),
+      generation_config: { thinking_level: 'medium' },
+      response_format: { type: 'text', mime_type: 'application/json' }, store: false,
+    });
+    providers.push(buildResult.provider);
+    const build = parseBrainJson(buildResult.output_text, BrainFilesSchema);
+    const safeFiles = build.files.map((file) => {
+      const normalized = file.path.replace(/\\\\/g, '/').replace(/^\.\/+/, '');
+      if (!normalized || normalized.startsWith('/') || normalized.split('/').some((part) => part === '..') || /^[a-z]+:/i.test(normalized)) throw new Error('AI Brain produced an unsafe project path.');
+      return { ...file, path: normalized };
+    });
+    const reviewResult = await createAiInteraction({
+      model: 'gemini-helium',
+      system_instruction: 'You are the independent QA and security reviewer in Omini AI Brain. Review proposed application files and plan. Identify concrete missing imports, broken wiring, unsafe patterns, accessibility gaps, and mismatches with acceptance criteria. You cannot execute code here, so never say tests/builds passed. Return only JSON with score (0-100), strengths, issues, verification (checks CI should run), readyForPreview.',
+      input: JSON.stringify({ plan, files: safeFiles.map((file) => ({ path: file.path, language: file.language, purpose: file.purpose, content: file.content.slice(0, 7000) })) }),
+      generation_config: { thinking_level: 'low' },
+      response_format: { type: 'text', mime_type: 'application/json' }, store: false,
+    });
+    providers.push(reviewResult.provider);
+    const review = parseBrainJson(reviewResult.output_text, BrainReviewSchema);
+    res.setHeader('X-AI-Provider', providers[providers.length - 1]);
+    return res.json({ brain: 'omini-ai-brain', plan, files: safeFiles, setup: build.setup, runCommand: build.runCommand, review, providers, executionNote: 'Source files were generated and reviewed by AI agents. They have not been executed or deployed by this API.' });
+  } catch (err) {
+    const info = extractGeminiError(err);
+    return res.status(info.status).json({ error: info.message, stage: 'brain-orchestration' });
+  }
+});
+
 app.get('/api/studio/status', (_req, res) => {
   res.json({
     geminiActive: Boolean(process.env.GEMINI_API_KEY?.trim()),
