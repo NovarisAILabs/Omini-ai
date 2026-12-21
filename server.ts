@@ -1023,15 +1023,49 @@ app.post('/api/brain/build-app', async (req, res) => {
     providers.push(planResult.provider);
     const plan = parseBrainJson(planResult.output_text, BrainPlanSchema);
     plan.specialists = matchedSpecialists.map((agent) => ({ role: agent.name + ' · ' + agent.division, responsibility: agent.responsibility }));
-    const buildResult = await createAiInteraction({
-      model: 'gemini-helium',
-      system_instruction: 'You are the implementation squad coordinated by Omini AI Brain. Produce a coherent runnable starter application from the approved plan. Generate complete source files, not pseudocode. Default to lightweight Vite + React + TypeScript + CSS with no paid services and no secrets in client code. Include responsive accessible UI, useful loading/error/empty states, realistic local sample data when credentials are absent, and setup instructions. Never generate code that facilitates real-world weapon use, self-harm, illegal activity, or dangerous stunts; game mechanics must remain harmless and fictional. Keep imports consistent. Do not claim you ran a build. Use safe relative paths only; no path traversal, shell scripts, credential files, or destructive commands. Return only JSON with files (path, language, content, purpose), setup, runCommand. Maximum 12 files, 18,000 characters per file.',
-      input: JSON.stringify({ originalRequest: prompt, target, constraints, approvedPlan: plan }),
+
+    // Each selected specialist receives a focused brief and returns independent implementation guidance.
+    const specialistResults = await Promise.all(matchedSpecialists.slice(0, 5).map(async (agent) => {
+      const result = await createAiInteraction({
+        model: 'gemini-helium',
+        system_instruction: 'You are a specialist agent inside Omini AI Brain. Work only within your assigned discipline. Give concrete, compatible implementation decisions for the requested complete application. Flag security, accessibility, performance, and integration risks relevant to your role. Do not write the whole app and do not claim to execute code. Return concise JSON with role, decisions (3-6 strings), implementationNotes (2-5 strings), risks (0-4 strings).',
+        input: JSON.stringify({ request: prompt, target, approvedPlan: plan, yourRole: agent.name, division: agent.division, responsibility: agent.responsibility }),
+        generation_config: { thinking_level: 'low' },
+        response_format: { type: 'text', mime_type: 'application/json' }, store: false,
+      });
+      providers.push(result.provider);
+      const schema = z.object({
+        role: z.string().min(2).max(100),
+        decisions: z.array(z.string().min(3).max(240)).min(1).max(6),
+        implementationNotes: z.array(z.string().min(3).max(240)).min(1).max(5),
+        risks: z.array(z.string().min(3).max(240)).max(4),
+      });
+      return parseBrainJson(result.output_text, schema);
+    }));
+
+    const buildSystem = 'You are the lead implementation engineer coordinated by Omini AI Brain. Synthesize the approved product plan and independent specialist reports into one coherent runnable starter application. Generate complete source files, not pseudocode. Default to lightweight Vite + React + TypeScript + CSS with no paid services and no secrets in client code. Include responsive accessible UI, useful loading/error/empty states, realistic local sample data when credentials are absent, and setup instructions. Never generate code that facilitates real-world weapon use, self-harm, illegal activity, or dangerous stunts; game mechanics must remain harmless and fictional. Keep imports consistent. Do not claim you ran a build. Use safe relative paths only; no path traversal, shell scripts, credential files, or destructive commands. Return only JSON with files (path, language, content, purpose), setup, runCommand. Maximum 12 files, 18,000 characters per file.';
+    const buildInput = JSON.stringify({ originalRequest: prompt, target, constraints, approvedPlan: plan, specialistReports: specialistResults });
+    let buildResult = await createAiInteraction({
+      model: 'gemini-helium', system_instruction: buildSystem, input: buildInput,
       generation_config: { thinking_level: 'medium' },
       response_format: { type: 'text', mime_type: 'application/json' }, store: false,
     });
     providers.push(buildResult.provider);
-    const build = parseBrainJson(buildResult.output_text, BrainFilesSchema);
+    let build;
+    try {
+      build = parseBrainJson(buildResult.output_text, BrainFilesSchema);
+    } catch {
+      // One bounded schema-repair pass prevents malformed model JSON from ending the whole build.
+      const repairResult = await createAiInteraction({
+        model: 'gemini-helium',
+        system_instruction: 'Repair the supplied application-builder output into valid JSON matching this exact schema: {files:[{path,language,content,purpose}],setup:string[],runCommand:string}. Preserve the source code and intent. Return JSON only. Do not add unsafe paths, credentials, shell scripts, or destructive commands.',
+        input: buildResult.output_text.slice(0, 50000),
+        generation_config: { thinking_level: 'low' },
+        response_format: { type: 'text', mime_type: 'application/json' }, store: false,
+      });
+      providers.push(repairResult.provider);
+      build = parseBrainJson(repairResult.output_text, BrainFilesSchema);
+    }
     const safeFiles = build.files.map((file) => {
       const normalized = file.path.replaceAll(String.fromCharCode(92), '/').replace(/^\.\/+/, '');
       if (!normalized || normalized.startsWith('/') || normalized.split('/').some((part) => part === '..') || /^[a-z]+:/i.test(normalized)) throw new Error('AI Brain produced an unsafe project path.');
@@ -1047,7 +1081,7 @@ app.post('/api/brain/build-app', async (req, res) => {
     providers.push(reviewResult.provider);
     const review = parseBrainJson(reviewResult.output_text, BrainReviewSchema);
     res.setHeader('X-AI-Provider', providers[providers.length - 1]);
-    return res.json({ brain: 'omini-ai-brain', plan, files: safeFiles, setup: build.setup, runCommand: build.runCommand, review, providers, agentCatalog: { count: AGENCY_AGENT_COUNT, divisions: AGENCY_DIVISIONS, source: 'https://github.com/msitarzewski/agency-agents' }, executionNote: 'Source files were generated and reviewed by AI agents. They have not been executed or deployed by this API.' });
+    return res.json({ brain: 'omini-ai-brain', plan, specialistReports: specialistResults, files: safeFiles, setup: build.setup, runCommand: build.runCommand, review, providers, agentCatalog: { count: AGENCY_AGENT_COUNT, divisions: AGENCY_DIVISIONS, source: 'https://github.com/msitarzewski/agency-agents' }, executionNote: 'Source files were generated and reviewed by AI agents. They have not been executed or deployed by this API.' });
   } catch (err) {
     const info = extractGeminiError(err);
     return res.status(info.status).json({ error: info.message, stage: 'brain-orchestration' });
