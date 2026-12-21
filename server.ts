@@ -1004,6 +1004,28 @@ const BrainReviewSchema = z.object({
   verification: z.array(z.string().max(180)).max(10),
   readyForPreview: z.boolean(),
 });
+type BrainStaticValidation = { passed: boolean; checks: string[]; issues: string[] };
+function validateBrainFiles(files: Array<{ path: string; language: string; content: string }>): BrainStaticValidation {
+  const issues: string[] = [];
+  const checks: string[] = [];
+  const paths = new Set(files.map((file) => file.path));
+  if (paths.size !== files.length) issues.push('Two or more generated files use the same path.');
+  else checks.push('Generated file paths are unique.');
+  const candidatesFor = (base: string) => [base, ...['.ts', '.tsx', '.js', '.jsx', '.json', '.css', '.scss', '.html'].map((ext) => base + ext), ...['index.ts', 'index.tsx', 'index.js', 'index.jsx'].map((name) => base.replace(/\/$/, '') + '/' + name)];
+  for (const file of files) {
+    const imports = file.content.matchAll(/(?:from\s*|import\s*\()\s*['\"](\.[^'\"]+)['\"]/g);
+    for (const match of imports) {
+      const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file.path), match[1]));
+      if (!candidatesFor(resolved).some((candidate) => paths.has(candidate))) issues.push(file.path + ' imports missing local module ' + match[1] + '.');
+    }
+    if (/(?:api[_-]?key|client[_-]?secret|password|access[_-]?token)\s*[:=]\s*['\"][^'\"]{12,}['\"]/i.test(file.content)) issues.push(file.path + ' may contain a hard-coded credential; move secrets to a server-side environment variable.');
+  }
+  checks.push('Relative imports were checked against generated files.');
+  checks.push('Generated source was scanned for obvious hard-coded credentials.');
+  if (files.some((file) => /(^|\/)index\.html$/i.test(file.path))) checks.push('An HTML entry document is present.');
+  else checks.push('No index.html entry document was supplied; use the framework entry point described in setup.');
+  return { passed: issues.length === 0, checks, issues: [...new Set(issues)].slice(0, 20) };
+}
 function parseBrainJson<T extends z.ZodTypeAny>(raw: string, schema: T): z.infer<T> {
   const cleaned = raw.trim();
   const start = cleaned.indexOf('{'), end = cleaned.lastIndexOf('}');
@@ -1089,17 +1111,18 @@ app.post('/api/brain/build-app', async (req, res) => {
       if (!normalized || normalized.startsWith('/') || normalized.split('/').some((part) => part === '..') || /^[a-z]+:/i.test(normalized)) throw new Error('AI Brain produced an unsafe project path.');
       return { ...file, path: normalized };
     });
+    const staticValidation = validateBrainFiles(safeFiles);
     const reviewResult = await createAiInteraction({
       model: 'gemini-helium',
       system_instruction: 'You are the independent QA and security reviewer in Omini AI Brain. Review proposed application files and plan. Identify concrete missing imports, broken wiring, unsafe patterns, accessibility gaps, age-safety concerns, and mismatches with acceptance criteria. You cannot execute code here, so never say tests/builds passed. Return only JSON with score (0-100), strengths, issues, verification (checks CI should run), readyForPreview.',
-      input: JSON.stringify({ plan, files: safeFiles.map((file) => ({ path: file.path, language: file.language, purpose: file.purpose, content: file.content.slice(0, 7000) })) }),
+      input: JSON.stringify({ plan, staticValidation, files: safeFiles.map((file) => ({ path: file.path, language: file.language, purpose: file.purpose, content: file.content.slice(0, 7000) })) }),
       generation_config: { thinking_level: 'low' },
       response_format: { type: 'text', mime_type: 'application/json' }, store: false,
     });
     providers.push(reviewResult.provider);
     const review = parseBrainJson(reviewResult.output_text, BrainReviewSchema);
     res.setHeader('X-AI-Provider', providers[providers.length - 1]);
-    return res.json({ brain: 'omini-ai-brain', plan, specialistReports: specialistResults, files: safeFiles, setup: build.setup, runCommand: build.runCommand, review, providers, agentCatalog: { count: AGENCY_AGENT_COUNT, divisions: AGENCY_DIVISIONS, source: 'https://github.com/msitarzewski/agency-agents' }, executionNote: 'Source files were generated and reviewed by AI agents. They have not been executed or deployed by this API.' });
+    return res.json({ brain: 'omini-ai-brain', plan, specialistReports: specialistResults, files: safeFiles, setup: build.setup, runCommand: build.runCommand, staticValidation, review, providers, agentCatalog: { count: AGENCY_AGENT_COUNT, divisions: AGENCY_DIVISIONS, source: 'https://github.com/msitarzewski/agency-agents' }, executionNote: 'Source files were generated and reviewed by AI agents. They have not been executed or deployed by this API.' });
   } catch (err) {
     const info = extractGeminiError(err);
     return res.status(info.status).json({ error: info.message, stage: 'brain-orchestration' });
