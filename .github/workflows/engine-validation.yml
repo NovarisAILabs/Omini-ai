@@ -25,6 +25,8 @@ jobs:
           node-version: 24
       - name: Install dependencies
         run: npm install --legacy-peer-deps --no-package-lock
+      - name: Unit tests
+        run: npm test
       - name: Type-check
         run: npx tsc --noEmit
       - name: Production build
