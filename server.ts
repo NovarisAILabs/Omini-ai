@@ -986,7 +986,7 @@ const BrainReviewSchema = z.object({
   verification: z.array(z.string().max(180)).max(10),
   readyForPreview: z.boolean(),
 });
-function parseBrainJson(raw, schema) {
+function parseBrainJson<T extends z.ZodTypeAny>(raw: string, schema: T): z.infer<T> {
   const cleaned = raw.trim();
   const start = cleaned.indexOf('{'), end = cleaned.lastIndexOf('}');
   if (start < 0 || end <= start) throw new Error('AI Brain returned invalid structured output.');
@@ -995,7 +995,7 @@ function parseBrainJson(raw, schema) {
 app.post('/api/brain/build-app', async (req, res) => {
   const parsed = BrainBuildRequestSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Describe the application in at least 12 characters (maximum 4,000).' });
-  const providers = [];
+  const providers: Array<'gemini' | 'groq'> = [];
   try {
     const { prompt, target, constraints } = parsed.data;
     const matchedSpecialists = selectAgencySpecialists(prompt, 6);
