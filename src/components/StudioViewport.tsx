@@ -17,6 +17,7 @@ import type {
 import type { ImportedGlbAsset } from '../lib/types';
 import { detectSoftwareGl } from '../engine/proceduralAssets';
 import { gameAudio } from '../engine/audioEngine';
+import { EntityManager, SeekBehavior, Vehicle, Vector3 as YukaVector3 } from 'yuka';
 
 interface StudioViewportProps {
   blueprint: GameBlueprint;
@@ -531,12 +532,15 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     let grounded = true;
 
     interface Mover { mesh: THREE.Group; baseY: number; speed: number; hover: boolean; phase: number }
-    interface EnemyRuntime { mesh: THREE.Group; originX: number; originZ: number; phase: number; hp: number; alive: boolean; hover: boolean }
+    interface EnemyRuntime { mesh: THREE.Group; originX: number; originZ: number; phase: number; hp: number; alive: boolean; hover: boolean; agent: Vehicle }
     interface BoltRuntime { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }
     interface ParticleRuntime { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }
 
     const movers: Mover[] = [];
     const enemies: EnemyRuntime[] = [];
+    // Yuka drives generated NPC/enemy agents independently of the renderer.
+    const npcWorld = new EntityManager();
+    const npcTarget = new YukaVector3();
     const bolts: BoltRuntime[] = [];
     const particles: ParticleRuntime[] = [];
     const glbMap = new Map<string, THREE.Group>();
@@ -660,6 +664,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     const rebuildScene = (bp: GameBlueprint) => {
       clearGroup(entitiesGroup);
       movers.length = 0;
+      for (const enemy of enemies) npcWorld.remove(enemy.agent);
       enemies.length = 0;
 
       skyUniforms.uTop.value.set(bp.skyColor || '#241b35');
@@ -761,6 +766,12 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
           eg.add(hull, eye, halo);
           eg.position.set(e.position[0], e.position[1], e.position[2]);
           entitiesGroup.add(eg);
+          const agent = new Vehicle();
+          agent.position.set(e.position[0], e.position[1], e.position[2]);
+          agent.maxSpeed = 3.2;
+          agent.maxForce = 8;
+          agent.steering.add(new SeekBehavior(npcTarget));
+          npcWorld.add(agent);
           enemies.push({
             mesh: eg,
             originX: e.position[0],
@@ -769,6 +780,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
             hp: 2,
             alive: true,
             hover: Boolean(e.hover),
+            agent,
           });
           continue;
         }
@@ -822,6 +834,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
         en.alive = true;
         en.hp = 2;
         en.mesh.visible = true;
+        en.agent.position.set(en.originX, en.hover ? 2.3 : 0, en.originZ);
+        en.agent.velocity.set(0, 0, 0);
       }
     };
 
@@ -980,10 +994,21 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
 
       // Patrol enemies & player damage
       if (gameState.dmgCooldown > 0) gameState.dmgCooldown -= dt;
+      npcTarget.set(playerPos.x, playerPos.y, playerPos.z);
+      if (playModeRef.current) {
+        // Yuka steering makes authored enemy agents pursue the player in generated previews.
+        npcWorld.update(dt);
+      }
       for (const en of enemies) {
         if (!en.alive) continue;
-        en.mesh.position.x = en.originX + Math.sin(t * 1.1 + en.phase) * 2.2;
-        if (en.hover) en.mesh.position.y = 2.3 + Math.sin(t * 2.5 + en.phase) * 0.3;
+        if (playModeRef.current) {
+          en.mesh.position.set(en.agent.position.x, en.hover ? 2.3 + Math.sin(t * 2.5 + en.phase) * 0.3 : en.agent.position.y, en.agent.position.z);
+        } else {
+          // Keep a lightweight ambient patrol while editing the generated scene.
+          en.mesh.position.x = en.originX + Math.sin(t * 1.1 + en.phase) * 2.2;
+          en.mesh.position.z = en.originZ;
+          if (en.hover) en.mesh.position.y = 2.3 + Math.sin(t * 2.5 + en.phase) * 0.3;
+        }
         en.mesh.lookAt(playerPos.x, en.mesh.position.y, playerPos.z);
 
         if (playModeRef.current && gameState.status === 'playing' && gameState.dmgCooldown <= 0) {
