@@ -88,8 +88,11 @@ function extractGeminiError(err: unknown): { status: number; message: string } {
   if (/RESOURCE_EXHAUSTED|429|quota/i.test(raw)) {
     return { status: 429, message: 'Gemini API quota exceeded. Please check quota or select a billing-enabled key in Settings > Secrets.' };
   }
-  if (!process.env.GEMINI_API_KEY) {
-    return { status: 500, message: 'GEMINI_API_KEY is not configured. Please add it in Settings > Secrets.' };
+  if (/Groq fallback failed/i.test(raw)) {
+    return { status: /429/.test(raw) ? 429 : 502, message: raw.slice(0, 260) };
+  }
+  if (!process.env.GEMINI_API_KEY?.trim() && !process.env.GROQ_API_KEY?.trim()) {
+    return { status: 500, message: 'No AI provider is configured. Add GEMINI_API_KEY or GROQ_API_KEY to the server environment.' };
   }
   return { status: 502, message: raw.slice(0, 260) || 'AI agent request failed.' };
 }
