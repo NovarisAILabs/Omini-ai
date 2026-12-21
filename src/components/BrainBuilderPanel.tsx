@@ -29,9 +29,9 @@ function crc32(bytes: Uint8Array): number {
 function buildHtmlPreview(files: BrainFile[], entryPath: string): string {
   const byPath = new Map(files.map((file) => [file.path.replace(/\\/g, '/'), file]));
   const resolveLocal = (reference: string, from: string) => {
-    if (!reference || /^(?:[a-z]+:|\\/\\/|#|data:)/i.test(reference)) return null;
+    if (!reference || /^(?:[a-z]+:|\/\/|#|data:)/i.test(reference)) return null;
     const clean = reference.split(/[?#]/, 1)[0];
-    const parts = (from.split('/').slice(0, -1).concat(clean.split('/'))).filter((part) => part && part !== '.');
+    const parts = from.split('/').slice(0, -1).concat(clean.split('/')).filter((part) => part && part !== '.');
     const stack: string[] = [];
     for (const part of parts) {
       if (part === '..') stack.pop();
@@ -41,23 +41,23 @@ function buildHtmlPreview(files: BrainFile[], entryPath: string): string {
   };
   const htmlFile = byPath.get(entryPath.replace(/\\/g, '/'));
   if (!htmlFile) return '<!doctype html><p>HTML entry file not found.</p>';
-  let html = htmlFile.content.replace(/<!--[\\s\\S]*?-->/g, '');
-  html = html.replace(/<link\\b([^>]*?)href\\s*=\\s*(['"])([^'"]+)\\2([^>]*)>/gi, (tag, before, quote, href, after) => {
-    if (!/\\bstylesheet\\b/i.test(before + after)) return '';
+  let html = htmlFile.content.replace(/<!--[\s\S]*?-->/g, '');
+  html = html.replace(/<link\b([^>]*?)href\s*=\s*(['"])([^'"]+)\2([^>]*)>/gi, (_tag, before, _quote, href, after) => {
+    if (!/\bstylesheet\b/i.test(before + after)) return '';
     const localPath = resolveLocal(href, htmlFile.path);
     const asset = localPath ? byPath.get(localPath) : undefined;
-    return asset ? '<style>\\n' + asset.content.replace(/<\\/style/gi, '<\\\\/style') + '\\n</style>' : '';
+    return asset ? '<style>\n' + asset.content.replace(/<\/style/gi, '<\\/style') + '\n</style>' : '';
   });
-  html = html.replace(/<script\\b([^>]*?)src\\s*=\\s*(['"])([^'"]+)\\2([^>]*)>\\s*<\\/script>/gi, (_tag, before, _quote, src, after) => {
+  html = html.replace(/<script\b([^>]*?)src\s*=\s*(['"])([^'"]+)\2([^>]*)>\s*<\/script>/gi, (_tag, before, _quote, src, after) => {
     const localPath = resolveLocal(src, htmlFile.path);
     const asset = localPath ? byPath.get(localPath) : undefined;
-    if (!asset || /\\btype\\s*=\\s*(['"])module\\1/i.test(before + after)) return '';
-    return '<script>\\n' + asset.content.replace(/<\\/script/gi, '<\\\\/script') + '\\n</script>';
+    if (!asset || /\btype\s*=\s*(['"])module\1/i.test(before + after)) return '';
+    return '<script>\n' + asset.content.replace(/<\/script/gi, '<\\/script') + '\n</script>';
   });
   const policy = "default-src 'none'; img-src data: blob:; style-src 'unsafe-inline' data:; font-src data:; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'";
   const policyTag = '<meta http-equiv="Content-Security-Policy" content="' + policy + '">';
-  return /<head\\b[^>]*>/i.test(html)
-    ? html.replace(/<head\\b[^>]*>/i, (head) => head + policyTag)
+  return /<head\b[^>]*>/i.test(html)
+    ? html.replace(/<head\b[^>]*>/i, (head) => head + policyTag)
     : '<!doctype html><html><head>' + policyTag + '</head><body>' + html + '</body></html>';
 }
 
