@@ -11,6 +11,7 @@ type BrainResult = {
   plan: BrainPlan; files: BrainFile[]; setup: string[]; runCommand: string;
   review: { score: number; strengths: string[]; issues: string[]; verification: string[]; readyForPreview: boolean };
   providers: string[]; executionNote: string;
+  agentCatalog?: { count: number; divisions: string[]; source: string };
 };
 type Props = { onClose: () => void };
 
@@ -83,6 +84,7 @@ export function BrainBuilderPanel({ onClose }: Props) {
               <div className="border-b border-white/10 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-lg font-bold">{result.plan.appName}</h3><p className="text-xs text-slate-400">{result.plan.appType}</p></div><span className="rounded-full border border-cyan-400/25 bg-cyan-400/10 px-3 py-1 text-xs text-cyan-200">QA score {result.review.score}/100</span></div>
                 <p className="mt-2 text-sm leading-relaxed text-slate-300">{result.plan.summary}</p>
+                <p className="mt-2 text-[10px] text-cyan-300/80">Specialist directory: {result.agentCatalog?.count ?? '—'} profiles across {result.agentCatalog?.divisions.length ?? '—'} divisions · {result.plan.specialists.length} selected for this build</p>
                 <div className="mt-3 flex flex-wrap gap-1.5">{result.plan.specialists.map((agent) => <span key={agent.role} title={agent.responsibility} className="rounded-md bg-white/5 px-2 py-1 text-[10px] text-slate-300">{agent.role}</span>)}</div>
               </div>
               <div className="grid min-h-0 flex-1 lg:grid-cols-[210px_minmax(0,1fr)]">
