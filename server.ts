@@ -289,6 +289,7 @@ app.post('/api/agents/generate-world', async (req, res) => {
       store: false,
     });
 
+    res.setHeader('X-AI-Provider', interaction.provider);
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
       res.status(502).json({ error: 'AI agent returned an empty world specification.' });
@@ -438,6 +439,7 @@ app.post('/api/agents/generate-asset', async (req, res) => {
       store: false,
     });
 
+    res.setHeader('X-AI-Provider', interaction.provider);
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
       res.status(502).json({ error: 'Asset generator returned an empty model.' });
@@ -550,6 +552,7 @@ Stay completely in character. Adapt your tone, openness, and offers directly to 
       store: false,
     });
 
+    res.setHeader('X-AI-Provider', interaction.provider);
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
       res.status(502).json({ error: 'NPC returned an empty response.' });
@@ -662,6 +665,7 @@ app.post('/api/agents/generate-csg', async (req, res) => {
       store: false,
     });
 
+    res.setHeader('X-AI-Provider', interaction.provider);
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
       res.status(502).json({ error: 'CSG sculptor returned an empty recipe.' });
@@ -979,6 +983,7 @@ app.post('/api/studio/generate-game', async (req, res) => {
       store: false,
     });
 
+    res.setHeader('X-AI-Provider', interaction.provider);
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
       res.status(502).json({ error: 'AI Game Director returned an empty game blueprint.' });
