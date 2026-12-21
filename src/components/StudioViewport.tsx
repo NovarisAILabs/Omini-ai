@@ -17,6 +17,7 @@ import type {
 import type { ImportedGlbAsset } from '../lib/types';
 import { detectSoftwareGl } from '../engine/proceduralAssets';
 import { gameAudio } from '../engine/audioEngine';
+import { NpcNavigationSystem } from '../engine/npcNavigation';
 
 interface StudioViewportProps {
   blueprint: GameBlueprint;
@@ -551,12 +552,13 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     let grounded = true;
 
     interface Mover { mesh: THREE.Group; baseY: number; speed: number; hover: boolean; phase: number }
-    interface EnemyRuntime { mesh: THREE.Group; originX: number; originZ: number; phase: number; hp: number; alive: boolean; hover: boolean }
+    interface EnemyRuntime { id: string; mesh: THREE.Group; originX: number; originZ: number; phase: number; hp: number; alive: boolean; hover: boolean }
     interface BoltRuntime { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }
     interface ParticleRuntime { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }
 
     const movers: Mover[] = [];
     const enemies: EnemyRuntime[] = [];
+    const enemyNavigation = new NpcNavigationSystem();
     const bolts: BoltRuntime[] = [];
     const particles: ParticleRuntime[] = [];
     const glbMap = new Map<string, THREE.Group>();
@@ -681,6 +683,11 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       clearGroup(entitiesGroup);
       movers.length = 0;
       enemies.length = 0;
+      enemyNavigation.clear();
+      enemyNavigation.setObstacles(bp.entities.filter((entity) => entity.type === 'building' || entity.type === 'prop').map((entity) => ({
+        position: entity.position,
+        radius: Math.max(entity.scale[0], entity.scale[2]) * 0.6,
+      })));
 
       skyUniforms.uTop.value.set(bp.skyColor || '#241b35');
       skyUniforms.uHorizon.value.set(bp.horizonColor || '#e87f5a');
@@ -783,6 +790,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
           eg.position.set(e.position[0], e.position[1], e.position[2]);
           entitiesGroup.add(eg);
           enemies.push({
+            id: e.id,
             mesh: eg,
             originX: e.position[0],
             originZ: e.position[2],
@@ -791,6 +799,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
             alive: true,
             hover: Boolean(e.hover),
           });
+          enemyNavigation.register(e.id, e.position, 'hostile');
           continue;
         }
 
@@ -1006,12 +1015,18 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
         }
       }
 
-      // Patrol enemies & player damage
+      // Yuka NPC steering: patrol while editing, pursue while playing.
       if (gameState.dmgCooldown > 0) gameState.dmgCooldown -= dt;
+      enemyNavigation.update(dt, [playerPos.x, playerPos.y, playerPos.z], playModeRef.current);
       for (const en of enemies) {
         if (!en.alive) continue;
-        en.mesh.position.x = en.originX + Math.sin(t * 1.1 + en.phase) * 2.2;
+        const agentPosition = enemyNavigation.getPosition(en.id);
+        if (agentPosition) {
+          en.mesh.position.x = THREE.MathUtils.damp(en.mesh.position.x, agentPosition[0], 6, dt);
+          en.mesh.position.z = THREE.MathUtils.damp(en.mesh.position.z, agentPosition[2], 6, dt);
+        }
         if (en.hover) en.mesh.position.y = 2.3 + Math.sin(t * 2.5 + en.phase) * 0.3;
+        else en.mesh.position.y = Math.max(0.8, en.mesh.position.y);
         en.mesh.lookAt(playerPos.x, en.mesh.position.y, playerPos.z);
 
         if (playModeRef.current && gameState.status === 'playing' && gameState.dmgCooldown <= 0) {
@@ -1108,6 +1123,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     return () => {
       disposed = true;
       physicsBuildId += 1;
+      enemyNavigation.clear();
       physicsWorld?.dispose();
       physicsWorld = null;
       cancelAnimationFrame(frameId);
