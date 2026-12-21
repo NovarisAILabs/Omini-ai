@@ -131,6 +131,8 @@ function OmniverseStudioApp() {
   // Connection status from backend
   const [status, setStatus] = useState<StudioServiceStatus>({
     geminiActive: true,
+    groqConfigured: false,
+    activeProvider: 'gemini',
     sketchfabConfigured: false,
     freesoundConfigured: false,
     polyHavenReady: true,
@@ -478,7 +480,7 @@ function OmniverseStudioApp() {
               <span>AI Game Director</span>
             </div>
             <span className="rounded-md border border-white/10 bg-[#1d2333] px-2 py-0.5 text-[10px] font-medium text-slate-300">
-              Gemini
+              {status.activeProvider === 'groq' ? 'Groq Backup' : status.activeProvider === 'none' ? 'AI Offline' : 'Gemini + Groq'}
             </span>
           </div>
 
@@ -532,6 +534,11 @@ function OmniverseStudioApp() {
                 icon: Sparkles,
                 text: `Gemini AI Director: ${status.geminiActive ? 'Active' : 'Fallback Ready'}`,
                 ok: status.geminiActive,
+              },
+              {
+                icon: Sparkles,
+                text: `Groq Backup: ${status.groqConfigured ? 'Configured' : 'Not configured'}`,
+                ok: Boolean(status.groqConfigured),
               },
               {
                 icon: Box,
