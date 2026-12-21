@@ -9,6 +9,7 @@ type BrainPlan = {
 type BrainFile = { path: string; language: string; content: string; purpose: string };
 type BrainResult = {
   plan: BrainPlan; files: BrainFile[]; setup: string[]; runCommand: string;
+  specialistReports?: { role: string; decisions: string[]; implementationNotes: string[]; risks: string[] }[];
   review: { score: number; strengths: string[]; issues: string[]; verification: string[]; readyForPreview: boolean };
   providers: string[]; executionNote: string;
   agentCatalog?: { count: number; divisions: string[]; source: string };
@@ -157,6 +158,14 @@ export function BrainBuilderPanel({ onClose }: Props) {
                 <p className="mt-2 text-sm leading-relaxed text-slate-300">{result.plan.summary}</p>
                 <p className="mt-2 text-[10px] text-cyan-300/80">Specialist directory: {result.agentCatalog?.count ?? '—'} profiles across {result.agentCatalog?.divisions.length ?? '—'} divisions · {result.plan.specialists.length} selected for this build</p>
                 <div className="mt-3 flex flex-wrap gap-1.5">{result.plan.specialists.map((agent) => <span key={agent.role} title={agent.responsibility} className="rounded-md bg-white/5 px-2 py-1 text-[10px] text-slate-300">{agent.role}</span>)}</div>
+                {result.specialistReports && <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] p-3">
+                  <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Specialist reports ({result.specialistReports.length} agents completed)</summary>
+                  <div className="mt-3 grid gap-3 md:grid-cols-2">{result.specialistReports.map((report) => <div key={report.role} className="rounded-lg bg-black/20 p-3">
+                    <p className="mb-2 text-xs font-semibold text-slate-200">{report.role}</p>
+                    <ul className="list-disc space-y-1 pl-4 text-[10px] text-slate-400">{report.decisions.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                    {report.risks.length > 0 && <p className="mt-2 text-[10px] text-amber-300">Risks: {report.risks.join(' · ')}</p>}
+                  </div>)}</div>
+                </details>}
               </div>
               <div className="grid min-h-0 flex-1 lg:grid-cols-[210px_minmax(0,1fr)]">
                 <nav className="border-b border-white/10 p-2 lg:border-b-0 lg:border-r">{result.files.map((file, index) => <button key={file.path} type="button" onClick={() => setSelectedFile(index)} className={`mb-1 w-full truncate rounded-lg px-3 py-2 text-left text-xs ${selectedFile === index ? 'bg-cyan-500/15 text-cyan-200' : 'text-slate-400 hover:bg-white/5'}`}>{file.path}</button>)}</nav>
