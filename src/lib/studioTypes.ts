@@ -69,6 +69,8 @@ export interface LiveStudioStats {
 
 export interface StudioServiceStatus {
   geminiActive: boolean;
+  groqConfigured?: boolean;
+  activeProvider?: 'gemini' | 'groq' | 'none';
   sketchfabConfigured: boolean;
   freesoundConfigured: boolean;
   polyHavenReady: boolean;
