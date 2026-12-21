@@ -76,7 +76,13 @@ function createProjectZip(files: BrainFile[]): Blob {
   ev.setUint32(12, centralSize, true);
   ev.setUint32(16, localOffset, true);
   ev.setUint16(20, 0, true);
-  return new Blob([...localParts, ...centralParts, end], { type: 'application/zip' });
+  const chunks = [...localParts, ...centralParts, end];
+  const blobParts: BlobPart[] = chunks.map((part) => {
+    const copy = new Uint8Array(part.byteLength);
+    copy.set(part);
+    return copy.buffer;
+  });
+  return new Blob(blobParts, { type: 'application/zip' });
 }
 
 
