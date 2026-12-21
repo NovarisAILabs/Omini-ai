@@ -29,7 +29,7 @@ test('adds runtime diagnostics bridge and keeps preview network blocked', () => 
   assert.match(html, /omini-preview-diagnostic/);
   assert.match(html, /unhandledrejection/);
   assert.match(html, /connect-src 'none'/);
-  assert.match(html, /sandbox/i) === false;
+  assert.doesNotMatch(html, /sandbox/i);
 });
 
 test('returns a safe message when entry HTML is missing', () => {
