@@ -1,0 +1,6 @@
+{
+  "name": "OmniVerse Engine",
+  "description": "AI agent-powered 3D game creation studio with real-time asset generation, multiplayer worlds, spatial voice chat, adaptive AI NPCs, and a live asset marketplace.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

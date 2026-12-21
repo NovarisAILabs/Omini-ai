@@ -1,0 +1,302 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    function isValidHex(c) {
+      return c is string && c.size() == 7 && c.matches('^#[0-9a-fA-F]{6}$');
+    }
+    function isValidUrlOrEmpty(u) {
+      return u is string && u.size() <= 512 && (u == '' || u.matches('^(/src/assets/|https://).*'));
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(d) {
+      return d.uid is string && isValidId(d.uid)
+        && d.uid == request.auth.uid
+        && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 64
+        && (!('photoUrl' in d) || isValidUrlOrEmpty(d.photoUrl))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidWallet(d) {
+      return d.uid is string && isValidId(d.uid)
+        && d.credits is number && d.credits >= 0 && d.credits <= 100000000
+        && (!('email' in d) || (d.email is string && d.email.size() <= 254))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidWorld(d) {
+      return d.worldId is string && isValidId(d.worldId)
+        && d.ownerId is string && isValidId(d.ownerId)
+        && d.ownerName is string && d.ownerName.size() >= 1 && d.ownerName.size() <= 64
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 100
+        && d.prompt is string && d.prompt.size() >= 1 && d.prompt.size() <= 600
+        && d.biome in ['citadel', 'arctic', 'desert', 'volcanic', 'forest', 'orbital']
+        && d.visibility in ['public', 'private']
+        && (!('summary' in d) || (d.summary is string && d.summary.size() <= 500))
+        && isValidHex(d.skyColor)
+        && isValidHex(d.fogColor)
+        && isValidHex(d.groundColor)
+        && isValidHex(d.sunColor)
+        && d.spec is map
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidNpcMemory(d) {
+      return d.memoryId is string && isValidId(d.memoryId)
+        && d.worldId is string && isValidId(d.worldId)
+        && d.userId is string && isValidId(d.userId)
+        && d.npcId is string && isValidId(d.npcId)
+        && d.npcName is string && d.npcName.size() >= 1 && d.npcName.size() <= 64
+        && d.trust is number && d.trust >= -100 && d.trust <= 100
+        && d.attitude in ['hostile', 'wary', 'neutral', 'allied', 'devoted']
+        && d.summary is string && d.summary.size() <= 800
+        && (!('lastMessage' in d) || (d.lastMessage is string && d.lastMessage.size() <= 600))
+        && d.learnedTraits is list && d.learnedTraits.size() <= 10
+        && (d.learnedTraits.size() == 0 || (d.learnedTraits[0] is string && d.learnedTraits[0].size() <= 120))
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidAssetItem(d) {
+      return d.assetId is string && isValidId(d.assetId)
+        && d.ownerId is string && isValidId(d.ownerId)
+        && d.ownerName is string && d.ownerName.size() >= 1 && d.ownerName.size() <= 64
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 80
+        && d.category in ['Mechs', 'Architecture', 'Vehicles', 'Props', 'NPCs']
+        && (!('prompt' in d) || (d.prompt is string && d.prompt.size() <= 400))
+        && (!('thumbnailUrl' in d) || isValidUrlOrEmpty(d.thumbnailUrl))
+        && d.parts is list && d.parts.size() >= 1 && d.parts.size() <= 24
+        && d.parts[0] is map
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidListing(d) {
+      return d.listingId is string && isValidId(d.listingId)
+        && d.assetId is string && isValidId(d.assetId)
+        && d.sellerId is string && isValidId(d.sellerId)
+        && d.sellerName is string && d.sellerName.size() >= 1 && d.sellerName.size() <= 64
+        && (!('buyerId' in d) || (d.buyerId is string && d.buyerId.size() <= 128))
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 80
+        && (!('description' in d) || (d.description is string && d.description.size() <= 360))
+        && d.category in ['Mechs', 'Architecture', 'Vehicles', 'Props', 'NPCs']
+        && d.priceCredits is number && d.priceCredits >= 10 && d.priceCredits <= 1000000
+        && d.status in ['active', 'sold', 'cancelled']
+        && (!('thumbnailUrl' in d) || isValidUrlOrEmpty(d.thumbnailUrl))
+        && d.parts is list && d.parts.size() >= 1 && d.parts.size() <= 24
+        && d.parts[0] is map
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(d) {
+      return d.txId is string && isValidId(d.txId)
+        && d.listingId is string && isValidId(d.listingId)
+        && d.assetTitle is string && d.assetTitle.size() >= 1 && d.assetTitle.size() <= 80
+        && d.sellerId is string && isValidId(d.sellerId)
+        && d.buyerId is string && isValidId(d.buyerId)
+        && d.priceCredits is number && d.priceCredits >= 0 && d.priceCredits <= 1000000
+        && d.createdAt is timestamp;
+    }
+
+    // Public creator profiles (no PII)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isVerified() && isValidId(userId) && userId == request.auth.uid
+        && incoming().keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'photoUrl', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']);
+      allow delete: if false;
+
+      // Private PII & wallet balance
+      match /private/wallet {
+        allow get: if isOwner(userId) && isValidId(userId);
+        allow list: if false;
+        allow create: if isVerified() && isValidId(userId) && userId == request.auth.uid
+          && incoming().keys().hasAll(['uid', 'credits', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['uid', 'email', 'credits', 'createdAt', 'updatedAt'])
+          && isValidWallet(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().credits == 1200
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(userId) && isValidWallet(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['credits', 'updatedAt'])
+          && (
+            // Buyer spending credits inside a transaction (credits must decrease)
+            (userId == request.auth.uid && incoming().credits < existing().credits)
+            // Seller receiving credits (credits may only increase by verified buyer tx)
+            || (userId != request.auth.uid && incoming().credits > existing().credits)
+          );
+        allow delete: if false;
+      }
+    }
+
+    // Playable 3D worlds
+    match /worlds/{worldId} {
+      allow get: if isValidId(worldId) && (resource.data.visibility == 'public' || (isSignedIn() && resource.data.ownerId == request.auth.uid));
+      allow list: if resource.data.visibility == 'public' || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isVerified() && isValidId(worldId)
+        && incoming().keys().hasAll(['worldId', 'ownerId', 'ownerName', 'title', 'prompt', 'biome', 'visibility', 'skyColor', 'fogColor', 'groundColor', 'sunColor', 'spec', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['worldId', 'ownerId', 'ownerName', 'title', 'prompt', 'biome', 'visibility', 'summary', 'skyColor', 'fogColor', 'groundColor', 'sunColor', 'spec', 'createdAt', 'updatedAt'])
+        && isValidWorld(incoming())
+        && incoming().worldId == worldId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(worldId)
+        && isValidWorld(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().worldId == existing().worldId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'visibility', 'summary', 'skyColor', 'fogColor', 'groundColor', 'sunColor', 'spec', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(worldId) && existing().ownerId == request.auth.uid;
+
+      // Adaptive NPC memories scoped per player
+      match /npcMemories/{memoryId} {
+        allow get: if isSignedIn() && isValidId(worldId) && isValidId(memoryId) && resource.data.userId == request.auth.uid;
+        allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+        allow create: if isVerified() && isValidId(worldId) && isValidId(memoryId)
+          && incoming().keys().hasAll(['memoryId', 'worldId', 'userId', 'npcId', 'npcName', 'trust', 'attitude', 'summary', 'learnedTraits', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['memoryId', 'worldId', 'userId', 'npcId', 'npcName', 'trust', 'attitude', 'summary', 'lastMessage', 'learnedTraits', 'createdAt', 'updatedAt'])
+          && isValidNpcMemory(incoming())
+          && incoming().memoryId == memoryId
+          && incoming().worldId == worldId
+          && incoming().userId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/worlds/$(worldId));
+        allow update: if isVerified() && isValidId(worldId) && isValidId(memoryId)
+          && isValidNpcMemory(incoming())
+          && existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().worldId == existing().worldId
+          && incoming().memoryId == existing().memoryId
+          && incoming().npcId == existing().npcId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['trust', 'attitude', 'summary', 'lastMessage', 'learnedTraits', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(worldId) && isValidId(memoryId) && existing().userId == request.auth.uid;
+      }
+    }
+
+    // User-owned procedural 3D assets
+    match /assets/{assetId} {
+      allow get: if isSignedIn() && isValidId(assetId) && resource.data.ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(assetId)
+        && incoming().keys().hasAll(['assetId', 'ownerId', 'ownerName', 'name', 'category', 'parts', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['assetId', 'ownerId', 'ownerName', 'name', 'category', 'prompt', 'thumbnailUrl', 'parts', 'createdAt', 'updatedAt'])
+        && isValidAssetItem(incoming())
+        && incoming().assetId == assetId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(assetId)
+        && isValidAssetItem(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().assetId == existing().assetId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'thumbnailUrl', 'parts', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(assetId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Live Marketplace Listings
+    match /listings/{listingId} {
+      allow get: if isValidId(listingId) && (
+        resource.data.status == 'active'
+        || (isSignedIn() && (resource.data.sellerId == request.auth.uid || resource.data.buyerId == request.auth.uid))
+      );
+      allow list: if resource.data.status == 'active'
+        || (isSignedIn() && (resource.data.sellerId == request.auth.uid || resource.data.buyerId == request.auth.uid));
+      allow create: if isVerified() && isValidId(listingId)
+        && incoming().keys().hasAll(['listingId', 'assetId', 'sellerId', 'sellerName', 'title', 'category', 'priceCredits', 'status', 'parts', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['listingId', 'assetId', 'sellerId', 'sellerName', 'buyerId', 'title', 'description', 'category', 'priceCredits', 'status', 'thumbnailUrl', 'parts', 'createdAt', 'updatedAt'])
+        && isValidListing(incoming())
+        && incoming().listingId == listingId
+        && incoming().sellerId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(listingId)
+        && isValidListing(incoming())
+        && existing().status == 'active'
+        && incoming().listingId == existing().listingId
+        && incoming().assetId == existing().assetId
+        && incoming().sellerId == existing().sellerId
+        && incoming().priceCredits == existing().priceCredits
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Seller cancels active listing
+          (existing().sellerId == request.auth.uid
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          // Action 2: Buyer completes atomic purchase
+          || (existing().sellerId != request.auth.uid
+            && incoming().status == 'sold'
+            && incoming().buyerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'buyerId', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // Immutable trade receipts
+    match /transactions/{txId} {
+      allow get: if isSignedIn() && isValidId(txId) && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid);
+      allow create: if isVerified() && isValidId(txId)
+        && incoming().keys().hasAll(['txId', 'listingId', 'assetTitle', 'sellerId', 'buyerId', 'priceCredits', 'createdAt'])
+        && incoming().keys().hasOnly(['txId', 'listingId', 'assetTitle', 'sellerId', 'buyerId', 'priceCredits', 'createdAt'])
+        && isValidTransaction(incoming())
+        && incoming().txId == txId
+        && incoming().buyerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

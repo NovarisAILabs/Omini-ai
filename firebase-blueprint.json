@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public creator profile with no PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "photoUrl": { "type": "string", "maxLength": 512 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserWallet": {
+      "title": "UserWallet",
+      "description": "Private creator account details and marketplace credit balance.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "credits": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "credits", "createdAt", "updatedAt"]
+    },
+    "World": {
+      "title": "World",
+      "description": "AI-generated playable 3D game world.",
+      "type": "object",
+      "properties": {
+        "worldId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "prompt": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "biome": { "type": "string", "enum": ["citadel", "arctic", "desert", "volcanic", "forest", "orbital"] },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "summary": { "type": "string", "maxLength": 500 },
+        "skyColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "fogColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "groundColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "sunColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "spec": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["worldId", "ownerId", "ownerName", "title", "prompt", "biome", "visibility", "skyColor", "fogColor", "groundColor", "sunColor", "spec", "createdAt", "updatedAt"]
+    },
+    "NpcMemory": {
+      "title": "NpcMemory",
+      "description": "Persistent adaptive memory for an AI NPC relative to a player.",
+      "type": "object",
+      "properties": {
+        "memoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "worldId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "npcId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "npcName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "trust": { "type": "number" },
+        "attitude": { "type": "string", "enum": ["hostile", "wary", "neutral", "allied", "devoted"] },
+        "summary": { "type": "string", "maxLength": 800 },
+        "lastMessage": { "type": "string", "maxLength": 600 },
+        "learnedTraits": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memoryId", "worldId", "userId", "npcId", "npcName", "trust", "attitude", "summary", "learnedTraits", "createdAt", "updatedAt"]
+    },
+    "AssetItem": {
+      "title": "AssetItem",
+      "description": "User-owned procedural 3D asset stored in creator inventory.",
+      "type": "object",
+      "properties": {
+        "assetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "category": { "type": "string", "enum": ["Mechs", "Architecture", "Vehicles", "Props", "NPCs"] },
+        "prompt": { "type": "string", "maxLength": 400 },
+        "thumbnailUrl": { "type": "string", "maxLength": 512 },
+        "parts": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assetId", "ownerId", "ownerName", "name", "category", "parts", "createdAt", "updatedAt"]
+    },
+    "MarketListing": {
+      "title": "MarketListing",
+      "description": "Real-time marketplace listing for trading custom 3D assets.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "buyerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 360 },
+        "category": { "type": "string", "enum": ["Mechs", "Architecture", "Vehicles", "Props", "NPCs"] },
+        "priceCredits": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "sold", "cancelled"] },
+        "thumbnailUrl": { "type": "string", "maxLength": 512 },
+        "parts": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["listingId", "assetId", "sellerId", "sellerName", "title", "category", "priceCredits", "status", "parts", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Immutable marketplace trade receipt.",
+      "type": "object",
+      "properties": {
+        "txId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assetTitle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sellerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "priceCredits": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["txId", "listingId", "assetTitle", "sellerId", "buyerId", "priceCredits", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public creator profiles."
+    },
+    "/users/{userId}/private/wallet": {
+      "schema": { "$ref": "#/entities/UserWallet" },
+      "description": "Private email and marketplace credit balance."
+    },
+    "/worlds/{worldId}": {
+      "schema": { "$ref": "#/entities/World" },
+      "description": "AI-generated playable 3D worlds."
+    },
+    "/worlds/{worldId}/npcMemories/{memoryId}": {
+      "schema": { "$ref": "#/entities/NpcMemory" },
+      "description": "Adaptive NPC memories scoped per player and world."
+    },
+    "/assets/{assetId}": {
+      "schema": { "$ref": "#/entities/AssetItem" },
+      "description": "User-owned procedural 3D assets."
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/MarketListing" },
+      "description": "Live marketplace listings for custom 3D creations."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Immutable trade ledger receipts."
+    }
+  }
+}
