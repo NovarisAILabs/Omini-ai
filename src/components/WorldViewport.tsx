@@ -1118,6 +1118,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
     return () => {
       disposed = true;
+      npcNavigation.clear();
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       window.removeEventListener('resize', onResize);
