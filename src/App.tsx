@@ -210,6 +210,10 @@ function OmniverseStudioApp() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not generate game blueprint.');
+      const provider = res.headers.get('X-AI-Provider');
+      if (provider === 'gemini' || provider === 'groq') {
+        setStatus((current) => ({ ...current, activeProvider: provider }));
+      }
       const nextBp = data.blueprint as GameBlueprint;
       setBlueprint(nextBp);
       setLogs(buildLogsFromBlueprint(nextBp));
