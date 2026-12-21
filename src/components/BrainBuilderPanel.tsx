@@ -56,8 +56,9 @@ function buildHtmlPreview(files: BrainFile[], entryPath: string): string {
   });
   const policy = "default-src 'none'; img-src data: blob:; style-src 'unsafe-inline' data:; font-src data:; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'";
   const policyTag = '<meta http-equiv="Content-Security-Policy" content="' + policy + '">';
-  const previewDiagnostics = '<script>(() => { const report = (message) => { try { parent.postMessage({ type: "omini-preview-diagnostic", message: String(message).slice(0, 500) }, "*"); } catch {} }; addEventListener("error", (event) => report(event.message || "Preview script error")); addEventListener("unhandledrejection", (event) => report(event.reason?.message || event.reason || "Unhandled promise rejection")); })();<\\/script>';
-  html = /<\\/body\\s*>/i.test(html) ? html.replace(/<\\/body\\s*>/i, previewDiagnostics + '</body>') : html + previewDiagnostics;
+  const previewDiagnostics = '<script>(() => { const report = (message) => { try { parent.postMessage({ type: "omini-preview-diagnostic", message: String(message).slice(0, 500) }, "*"); } catch {} }; addEventListener("error", (event) => report(event.message || "Preview script error")); addEventListener("unhandledrejection", (event) => report(event.reason?.message || event.reason || "Unhandled promise rejection")); })();<\/script>';
+  const closingBody = html.toLowerCase().lastIndexOf('</body>');
+  html = closingBody >= 0 ? html.slice(0, closingBody) + previewDiagnostics + html.slice(closingBody) : html + previewDiagnostics;
   return /<head\b[^>]*>/i.test(html)
     ? html.replace(/<head\b[^>]*>/i, (head) => head + policyTag)
     : '<!doctype html><html><head>' + policyTag + '</head><body>' + html + '</body></html>';
