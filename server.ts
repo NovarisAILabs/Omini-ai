@@ -1106,12 +1106,54 @@ app.post('/api/brain/build-app', async (req, res) => {
       providers.push(repairResult.provider);
       build = parseBrainJson(repairResult.output_text, BrainFilesSchema);
     }
-    const safeFiles = build.files.map((file) => {
+    const normalizeBrainFiles = (files: typeof build.files) => files.map((file) => {
       const normalized = file.path.replaceAll(String.fromCharCode(92), '/').replace(/^\.\/+/, '');
       if (!normalized || normalized.startsWith('/') || normalized.split('/').some((part) => part === '..') || /^[a-z]+:/i.test(normalized)) throw new Error('AI Brain produced an unsafe project path.');
       return { ...file, path: normalized };
     });
-    const staticValidation = validateBrainFiles(safeFiles);
+    let safeFiles = normalizeBrainFiles(build.files);
+    const firstValidation = validateBrainFiles(safeFiles);
+    let staticValidation = firstValidation;
+    let staticRepairAttempted = false;
+    let staticRepairApplied = false;
+    if (!firstValidation.passed) {
+      staticRepairAttempted = true;
+      try {
+        const staticRepair = await createAiInteraction({
+          model: 'gemini-helium',
+          system_instruction: 'You are a careful source-code repair engineer. Fix ONLY the supplied static validation issues while preserving the approved application behavior and architecture. Return the complete corrected project JSON matching {files:[{path,language,content,purpose}],setup:string[],runCommand:string}. Keep all paths relative and safe. Do not add credentials, shell scripts, destructive commands, or claim that code was executed. If a finding is a false positive, make the smallest safe change that resolves it.',
+          input: JSON.stringify({
+            approvedPlan: plan,
+            validationIssues: firstValidation.issues,
+            files: safeFiles.map((file) => ({ ...file, content: file.content.slice(0, 12000) })),
+            setup: build.setup,
+            runCommand: build.runCommand,
+          }).slice(0, 50000),
+          generation_config: { thinking_level: 'low' },
+          response_format: { type: 'text', mime_type: 'application/json' }, store: false,
+        });
+        providers.push(staticRepair.provider);
+        const repairedBuild = parseBrainJson(staticRepair.output_text, BrainFilesSchema);
+        const repairedFiles = normalizeBrainFiles(repairedBuild.files);
+        const repairedValidation = validateBrainFiles(repairedFiles);
+        if (repairedValidation.issues.length < firstValidation.issues.length) {
+          safeFiles = repairedFiles;
+          build = repairedBuild;
+          staticValidation = repairedValidation;
+          staticRepairApplied = true;
+        }
+      } catch (repairError) {
+        console.warn('AI Brain static repair pass was not applied:', repairError);
+      }
+    }
+    staticValidation = {
+      ...staticValidation,
+      checks: [
+        ...staticValidation.checks,
+        staticRepairAttempted ? (staticRepairApplied ? 'One bounded AI repair pass reduced static validation findings.' : 'One bounded AI repair pass was attempted; original source retained.') : 'No static repair was needed.',
+      ],
+      issues: staticValidation.issues,
+    };
     const reviewResult = await createAiInteraction({
       model: 'gemini-helium',
       system_instruction: 'You are the independent QA and security reviewer in Omini AI Brain. Review proposed application files and plan. Identify concrete missing imports, broken wiring, unsafe patterns, accessibility gaps, age-safety concerns, and mismatches with acceptance criteria. You cannot execute code here, so never say tests/builds passed. Return only JSON with score (0-100), strengths, issues, verification (checks CI should run), readyForPreview.',
