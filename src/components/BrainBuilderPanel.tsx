@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, Clipboard, Code2, Loader2, Sparkles, X } from 'lucide-react';
 
 type BrainPlan = {
@@ -56,6 +56,8 @@ function buildHtmlPreview(files: BrainFile[], entryPath: string): string {
   });
   const policy = "default-src 'none'; img-src data: blob:; style-src 'unsafe-inline' data:; font-src data:; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'";
   const policyTag = '<meta http-equiv="Content-Security-Policy" content="' + policy + '">';
+  const previewDiagnostics = '<script>(() => { const report = (message) => { try { parent.postMessage({ type: "omini-preview-diagnostic", message: String(message).slice(0, 500) }, "*"); } catch {} }; addEventListener("error", (event) => report(event.message || "Preview script error")); addEventListener("unhandledrejection", (event) => report(event.reason?.message || event.reason || "Unhandled promise rejection")); })();<\\/script>';
+  html = /<\\/body\\s*>/i.test(html) ? html.replace(/<\\/body\\s*>/i, previewDiagnostics + '</body>') : html + previewDiagnostics;
   return /<head\b[^>]*>/i.test(html)
     ? html.replace(/<head\b[^>]*>/i, (head) => head + policyTag)
     : '<!doctype html><html><head>' + policyTag + '</head><body>' + html + '</body></html>';
@@ -145,6 +147,17 @@ export function BrainBuilderPanel({ onClose }: Props) {
   });
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState('');
   const [activePane, setActivePane] = useState<'code' | 'preview'>('code');
+  const previewFrameRef = useRef<HTMLIFrameElement>(null);
+  const [previewDiagnostics, setPreviewDiagnostics] = useState<string[]>([]);
+  useEffect(() => {
+    const receivePreviewDiagnostic = (event: MessageEvent) => {
+      if (event.source !== previewFrameRef.current?.contentWindow) return;
+      if (!event.data || event.data.type !== 'omini-preview-diagnostic' || typeof event.data.message !== 'string') return;
+      setPreviewDiagnostics((current) => [...current, event.data.message].slice(-8));
+    };
+    window.addEventListener('message', receivePreviewDiagnostic);
+    return () => window.removeEventListener('message', receivePreviewDiagnostic);
+  }, []);
 
   const build = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -275,7 +288,7 @@ export function BrainBuilderPanel({ onClose }: Props) {
               <div className="grid min-h-0 flex-1 lg:grid-cols-[210px_minmax(0,1fr)]">
                 <nav className="border-b border-white/10 p-2 lg:border-b-0 lg:border-r">{result.files.map((file, index) => <button key={file.path} type="button" onClick={() => setSelectedFile(index)} className={`mb-1 w-full truncate rounded-lg px-3 py-2 text-left text-xs ${selectedFile === index ? 'bg-cyan-500/15 text-cyan-200' : 'text-slate-400 hover:bg-white/5'}`}>{file.path}</button>)}</nav>
                 <div className="min-w-0 overflow-auto p-3">
-                  {result.files[selectedFile] && <><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold text-slate-200">{result.files[selectedFile].path}</p><p className="text-[10px] text-slate-500">{result.files[selectedFile].purpose}</p></div><div className="flex flex-wrap gap-1.5"><button type="button" onClick={() => setActivePane('code')} className={`rounded-md border px-2 py-1.5 text-[10px] ${activePane === 'code' ? 'border-cyan-400/30 text-cyan-200' : 'border-white/10 text-slate-400'}`}>Code</button>{result.files.some((file) => /\.html?$/i.test(file.path)) && <button type="button" onClick={() => setActivePane('preview')} className={`rounded-md border px-2 py-1.5 text-[10px] ${activePane === 'preview' ? 'border-emerald-400/30 text-emerald-200' : 'border-white/10 text-slate-400'}`}>Preview HTML</button>}<button type="button" onClick={() => copy(result.files[selectedFile].content, result.files[selectedFile].path)} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-slate-300"><Clipboard className="h-3 w-3" />{copied === result.files[selectedFile].path ? 'Copied' : 'Copy file'}</button><button type="button" onClick={() => downloadFile(result.files[selectedFile])} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-cyan-400/20 px-2 py-1.5 text-[10px] text-cyan-200">Download file</button></div></div>{activePane === 'code' ? <pre className="max-h-[42vh] overflow-auto rounded-lg bg-black/35 p-3 text-[11px] leading-relaxed text-slate-300"><code>{result.files[selectedFile].content}</code></pre> : /\.html?$/i.test(result.files[selectedFile].path) ? <div className="overflow-hidden rounded-lg border border-white/10 bg-white"><iframe title={`Preview of ${result.files[selectedFile].path}`} sandbox="allow-scripts" referrerPolicy="no-referrer" className="h-[48vh] min-h-[280px] w-full" srcDoc={buildHtmlPreview(result.files, result.files[selectedFile].path)} /></div> : <p className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-4 text-xs text-amber-100">Live preview is currently available for standalone HTML files. React/TypeScript projects still need a real isolated build step before they can be previewed.</p>}</>}
+                  {result.files[selectedFile] && <><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold text-slate-200">{result.files[selectedFile].path}</p><p className="text-[10px] text-slate-500">{result.files[selectedFile].purpose}</p></div><div className="flex flex-wrap gap-1.5"><button type="button" onClick={() => setActivePane('code')} className={`rounded-md border px-2 py-1.5 text-[10px] ${activePane === 'code' ? 'border-cyan-400/30 text-cyan-200' : 'border-white/10 text-slate-400'}`}>Code</button>{result.files.some((file) => /\.html?$/i.test(file.path)) && <button type="button" onClick={() => setActivePane('preview')} className={`rounded-md border px-2 py-1.5 text-[10px] ${activePane === 'preview' ? 'border-emerald-400/30 text-emerald-200' : 'border-white/10 text-slate-400'}`}>Preview HTML</button>}<button type="button" onClick={() => copy(result.files[selectedFile].content, result.files[selectedFile].path)} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-slate-300"><Clipboard className="h-3 w-3" />{copied === result.files[selectedFile].path ? 'Copied' : 'Copy file'}</button><button type="button" onClick={() => downloadFile(result.files[selectedFile])} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-cyan-400/20 px-2 py-1.5 text-[10px] text-cyan-200">Download file</button></div></div>{activePane === 'code' ? <pre className="max-h-[42vh] overflow-auto rounded-lg bg-black/35 p-3 text-[11px] leading-relaxed text-slate-300"><code>{result.files[selectedFile].content}</code></pre> : /\.html?$/i.test(result.files[selectedFile].path) ? <div className="overflow-hidden rounded-lg border border-white/10 bg-white"><iframe ref={previewFrameRef} title={`Preview of ${result.files[selectedFile].path}`} sandbox="allow-scripts" referrerPolicy="no-referrer" onLoad={() => setPreviewDiagnostics([])} className="h-[48vh] min-h-[280px] w-full" srcDoc={buildHtmlPreview(result.files, result.files[selectedFile].path)} />{previewDiagnostics.length > 0 && <div role="status" className="mt-2 rounded-lg border border-amber-400/25 bg-amber-400/5 p-3 text-[10px] text-amber-100"><p className="mb-1 font-semibold">Preview runtime diagnostics</p><ul className="list-disc space-y-1 pl-4">{previewDiagnostics.map((message, index) => <li key={index}>{message}</li>)}</ul></div>}</div> : <p className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-4 text-xs text-amber-100">Live preview is currently available for standalone HTML files. React/TypeScript projects still need a real isolated build step before they can be previewed.</p>}</>}
                 </div>
               </div>
               <div className="border-t border-white/10 p-4">
