@@ -1091,7 +1091,7 @@ app.post('/api/brain/build-app', async (req, res) => {
       response_format: { type: 'text', mime_type: 'application/json' }, store: false,
     });
     providers.push(buildResult.provider);
-    let build;
+    let build: z.infer<typeof BrainFilesSchema>;
     try {
       build = parseBrainJson(buildResult.output_text, BrainFilesSchema);
     } catch {
