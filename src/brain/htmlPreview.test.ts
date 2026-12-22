@@ -42,3 +42,11 @@ test('installs diagnostics before generated scripts run', () => {
   ], 'index.html');
   assert.ok(html.indexOf('omini-preview-diagnostic') < html.indexOf('early failure'));
 });
+
+test('captures console errors from generated preview code', () => {
+  const html = buildHtmlPreview([
+    file('index.html', '<html><head></head><body></body></html>'),
+  ], 'index.html');
+  assert.match(html, /console\\.error =/);
+  assert.match(html, /omini-preview-diagnostic/);
+});
