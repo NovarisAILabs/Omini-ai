@@ -48,5 +48,7 @@ test('captures console errors from generated preview code', () => {
     file('index.html', '<html><head></head><body></body></html>'),
   ], 'index.html');
   assert.match(html, /console[.]error =/);
+  assert.match(html, /console[.]warn =/);
+  assert.match(html, /Console warning:/);
   assert.match(html, /omini-preview-diagnostic/);
 });
