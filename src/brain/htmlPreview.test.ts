@@ -35,3 +35,10 @@ test('adds runtime diagnostics bridge and keeps preview network blocked', () => 
 test('returns a safe message when entry HTML is missing', () => {
   assert.equal(buildHtmlPreview([file('main.tsx', 'export default 1')], 'index.html'), '<!doctype html><p>HTML entry file not found.</p>');
 });
+
+test('installs diagnostics before generated scripts run', () => {
+  const html = buildHtmlPreview([
+    file('index.html', '<html><head></head><body><script>throw new Error("early failure")</script></body></html>'),
+  ], 'index.html');
+  assert.ok(html.indexOf('omini-preview-diagnostic') < html.indexOf('early failure'));
+});
