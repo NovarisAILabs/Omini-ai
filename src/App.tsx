@@ -45,7 +45,7 @@ import {
   type StudioServiceStatus,
   type ViewportTool,
 } from './lib/studioTypes';
-import type { CsgRecipe, ImportedGlbAsset } from './lib/types';
+import type { CsgRecipe, ImportedAssetSource, ImportedGlbAsset } from './lib/types';
 import { DEFAULT_CYBERPUNK_GAME, PROMPT_IDEAS } from './lib/defaultCyberpunkGame';
 import { downloadStandaloneGame } from './lib/exportGame';
 import { gameAudio } from './engine/audioEngine';
@@ -265,18 +265,18 @@ function OmniverseStudioApp() {
     });
   };
 
-  const handleImportGlbFile = (file: File) => {
+  const handleImportGlbFile = (file: File, source?: ImportedAssetSource) => {
     const url = URL.createObjectURL(file);
     const id = `glb-${Date.now()}`;
     setImportedGlbs((prev) => [
       ...prev,
-      { id, name: file.name, url, scale: 1.0, position: [0, 0, Math.max(-18, stats.playerPos[2] - 6)] },
+      { id, name: file.name, url, scale: 1.0, position: [0, 0, Math.max(-18, stats.playerPos[2] - 6)], ...(source ? { source } : {}) },
     ]);
     setLogs((prev) => [
       { id: `log-${id}`, kind: 'vehicle', label: 'GLB', value: file.name },
       ...prev.slice(0, 5),
     ]);
-    showToast(`Imported local .GLB "${file.name}"`);
+    showToast(source ? `Imported "${file.name}" from Poly Haven (CC0).` : `Imported local .GLB "${file.name}"`);
   };
 
   const handleSpawnCsg = (recipe: CsgRecipe) => {
