@@ -5,7 +5,7 @@
 The asset catalogue separates a provider's existence from its actual integration status. A catalogue-only provider is discoverable as a future source, but the application must not imply that it can search or download from that provider yet.
 
 Current integrations:
-- Poly Haven: API search and application of HDRIs and PBR textures.
+- Poly Haven: API search and application of HDRIs and PBR textures, plus a live 3D-model catalog and normalized GLB/GLTF download resolver. Model imports retain source, CC0 licence, author, size and provider checksum metadata. The API requires a visible “Powered by Poly Haven” credit in the product.
 - Sketchfab: API search metadata and previews when a server API key is configured. Search results are not treated as downloadable assets.
 - Freesound: API search when configured; results remain previews until download and licence handling are implemented.
 - Local GLB/GLTF: user-selected files can be imported through the existing Three.js loader.
@@ -15,14 +15,15 @@ Catalogue-only sources:
 
 ## Import pipeline contract
 
-A complete import adapter should eventually produce a normalized asset record containing:
+The first normalized import adapter now produces a Poly Haven model record containing:
 - provider and provider asset identifier;
+- stable internal ID, import readiness state and a visible attribution string;
 - source page and original download URL;
 - file format, byte size, checksum and dimensions;
 - asset kinds and preview URL;
-- explicit licence identifier, source licence URL and attribution text;
+- explicit CC0-1.0 licence identifier, source licence URL and attribution text;
 - verified permissions for modification, commercial use and redistribution;
-- import timestamp and processing status.
+- provider checksum (MD5 when supplied), import timestamp and processing status.
 
 Do not infer permissions from a provider name. Verify the licence at the individual asset or pack level and default to deny for modification, commercial use and redistribution when permission is missing.
 
@@ -39,4 +40,6 @@ Do not infer permissions from a provider name. Verify the licence at the individ
 
 The world generator should prefer catalogued/imported assets for buildings, vegetation, props, characters and vehicles. Procedural primitives remain a fallback for placeholders, collision proxies, simple geometry and missing assets—not the primary source of visible world content.
 
-Existing Poly Haven, Sketchfab, GLB import, Yuka NPC navigation, Rapier physics, terrain and world viewport systems are retained. This document describes the integration boundary; it does not claim that the not-yet-built adapters or Blender worker already exist.
+The Poly Haven model adapter exposes `GET /api/assets/polyhaven/models?q=...` for catalog search and `GET /api/assets/polyhaven/models/:id` for a normalized import record and a verified GLB/GLTF download URL. It prefers GLB, rejects untrusted hosts and files over 250 MB, and reports catalog-only status when no compatible file is found. The current endpoint resolves metadata and a direct provider download URL; it does not yet persist downloaded bytes or attach imported models to a world automatically.
+
+Existing Poly Haven HDRI/texture, Sketchfab, local GLB import, Yuka NPC navigation, Rapier physics, terrain and world viewport systems are retained. This document describes the integration boundary; it does not claim that the not-yet-built adapters or Blender worker already exist.
