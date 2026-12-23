@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { AGENCY_AGENT_COUNT, AGENCY_DIVISIONS, AGENCY_SPECIALISTS, selectAgencySpecialists } from './src/brain/agencyCatalog';
 import { validateGeneratedProject, normalizeGeneratedFiles } from './src/brain/projectValidation';
 import { listAssetProviders } from './src/engine/assetProviders';
+import { findPolyHavenModelDownload, normalizePolyHavenModel } from './src/engine/assetImport';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -741,6 +742,95 @@ app.get('/api/assets/providers', (_req, res) => {
 });
 
 // ---------- Free External Asset & Audio APIs (Poly Haven, Sketchfab, Freesound) ----------
+
+// ---------- Poly Haven model-library adapter ----------
+const POLYHAVEN_HEADERS = { 'User-Agent': 'Omini-ai/1.0 (https://github.com/NovarisAILabs/Omini-ai; 3D world asset importer)' };
+
+app.get('/api/assets/polyhaven/models', async (req, res) => {
+  const query = String(req.query.q || '').trim().toLowerCase().slice(0, 100);
+  try {
+    const response = await fetch('https://api.polyhaven.com/assets?t=models', {
+      headers: POLYHAVEN_HEADERS,
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!response.ok) {
+      res.status(502).json({ error: `Poly Haven models API returned ${response.status}.` });
+      return;
+    }
+    const catalog = await response.json() as Record<string, {
+      name?: string; category?: string; categories?: string[]; tags?: string[];
+      authors?: Record<string, string>; date_published?: number; download_count?: number;
+      thumbnail_url?: string;
+    }>;
+    const items = Object.entries(catalog)
+      .filter(([id, meta]) => !query || [
+        id, meta.name || '', meta.category || '', ...(meta.categories || []), ...(meta.tags || []),
+      ].some((value) => value.toLowerCase().includes(query)))
+      .sort((a, b) => (b[1].download_count || 0) - (a[1].download_count || 0))
+      .slice(0, 24)
+      .map(([id, meta]) => ({
+        id,
+        name: meta.name || id.replace(/_/g, ' '),
+        category: meta.category || meta.categories?.[0] || '',
+        tags: Array.isArray(meta.tags) ? meta.tags.slice(0, 24) : [],
+        authors: Object.keys(meta.authors || {}).slice(0, 12),
+        publishedAt: meta.date_published || undefined,
+        thumbnailUrl: meta.thumbnail_url || `https://cdn.polyhaven.com/asset_img/thumbs/${encodeURIComponent(id)}.png?width=320`,
+        sourceUrl: `https://polyhaven.com/a/${encodeURIComponent(id)}`,
+        license: 'CC0-1.0',
+      }));
+    res.json({ provider: 'polyhaven', license: 'CC0-1.0', items });
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Could not reach Poly Haven model catalog.' });
+  }
+});
+
+app.get('/api/assets/polyhaven/models/:id', async (req, res) => {
+  const assetId = String(req.params.id || '');
+  if (!/^[a-zA-Z0-9_-]{1,100}$/.test(assetId)) {
+    res.status(400).json({ error: 'Invalid Poly Haven model id.' });
+    return;
+  }
+  try {
+    const [infoResponse, filesResponse] = await Promise.all([
+      fetch(`https://api.polyhaven.com/info/${encodeURIComponent(assetId)}`, {
+        headers: POLYHAVEN_HEADERS, signal: AbortSignal.timeout(10_000),
+      }),
+      fetch(`https://api.polyhaven.com/files/${encodeURIComponent(assetId)}`, {
+        headers: POLYHAVEN_HEADERS, signal: AbortSignal.timeout(10_000),
+      }),
+    ]);
+    if (!infoResponse.ok || !filesResponse.ok) {
+      res.status(502).json({ error: 'Poly Haven could not provide model metadata and files for this asset.' });
+      return;
+    }
+    const info = await infoResponse.json() as {
+      name?: string; category?: string; tags?: string[]; authors?: Record<string, string>;
+      date_published?: number; thumbnail_url?: string; type?: number;
+    };
+    if (info.type !== undefined && info.type !== 2) {
+      res.status(400).json({ error: 'The selected Poly Haven asset is not a 3D model.' });
+      return;
+    }
+    const files = await filesResponse.json();
+    const download = findPolyHavenModelDownload(files);
+    const asset = normalizePolyHavenModel({
+      id: assetId,
+      name: info.name || assetId.replace(/_/g, ' '),
+      sourceUrl: `https://polyhaven.com/a/${encodeURIComponent(assetId)}`,
+      previewUrl: info.thumbnail_url || undefined,
+      category: info.category,
+      tags: info.tags,
+      authors: Object.keys(info.authors || {}),
+      publishedAt: info.date_published,
+      download,
+    });
+    res.json({ asset, importAvailable: asset.status === 'ready-to-import' });
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Poly Haven model import lookup failed.' });
+  }
+});
+
 
 app.get('/api/assets/polyhaven/hdris', async (_req, res) => {
   try {
