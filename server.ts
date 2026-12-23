@@ -8,6 +8,7 @@ import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
 import { AGENCY_AGENT_COUNT, AGENCY_DIVISIONS, AGENCY_SPECIALISTS, selectAgencySpecialists } from './src/brain/agencyCatalog';
 import { validateGeneratedProject, normalizeGeneratedFiles } from './src/brain/projectValidation';
+import { listAssetProviders } from './src/engine/assetProviders';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -719,6 +720,24 @@ app.post('/api/agents/generate-csg', async (req, res) => {
     const info = extractGeminiError(err);
     res.status(info.status).json({ error: info.message });
   }
+});
+
+// ---------- Asset provider capability directory ----------
+// This endpoint reports real integration capabilities; catalogue-only sources
+// are never presented as searchable or downloadable integrations.
+app.get('/api/assets/providers', (_req, res) => {
+  res.json({
+    providers: listAssetProviders({
+      sketchfabConfigured: Boolean(process.env.SKETCHFAB_API_KEY?.trim() || process.env.SKETCHFAB_API_TOKEN?.trim()),
+      freesoundConfigured: Boolean(process.env.FREESOUND_API_KEY?.trim()),
+    }),
+    importFormats: ['glb', 'gltf'],
+    worldAssembly: {
+      libraryAssetsPreferred: true,
+      proceduralFallback: true,
+      blenderWorker: 'not-configured',
+    },
+  });
 });
 
 // ---------- Free External Asset & Audio APIs (Poly Haven, Sketchfab, Freesound) ----------
