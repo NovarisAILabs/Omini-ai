@@ -19,6 +19,8 @@ import type {
   CsgRecipe,
   FreesoundItem,
   PolyHavenItem,
+  PolyHavenModelItem,
+  ImportedAssetSource,
   SketchfabItem,
 } from '../lib/types';
 import { generateCsgThreeJsCode, STARTER_CSG_RECIPES } from '../engine/csgSculptor';
@@ -31,7 +33,7 @@ interface FreeLibrariesPanelProps {
   onSpawnCsg: (recipe: CsgRecipe) => void;
   onApplyHdri: (hdrUrl: string, name: string) => void;
   onApplyGroundTexture: (diffuseUrl: string, name: string) => void;
-  onImportGlbFile: (file: File) => void;
+  onImportGlbFile: (file: File, source?: ImportedAssetSource) => void;
   onClose: () => void;
 }
 
@@ -60,6 +62,13 @@ export const FreeLibrariesPanel: React.FC<FreeLibrariesPanelProps> = ({
   const [phLoading, setPhLoading] = useState(false);
   const [phApplying, setPhApplying] = useState<string | null>(null);
   const [phError, setPhError] = useState<string | null>(null);
+
+  // Poly Haven 3D model library
+  const [phModelQuery, setPhModelQuery] = useState('tree');
+  const [phModelItems, setPhModelItems] = useState<PolyHavenModelItem[]>([]);
+  const [phModelLoading, setPhModelLoading] = useState(false);
+  const [phModelImporting, setPhModelImporting] = useState<string | null>(null);
+  const [phModelError, setPhModelError] = useState<string | null>(null);
 
   // Sketchfab state
   const [sfQuery, setSfQuery] = useState('sci fi mech');
@@ -113,6 +122,56 @@ export const FreeLibrariesPanel: React.FC<FreeLibrariesPanelProps> = ({
     }
   };
 
+  const searchPolyHavenModels = async (q = phModelQuery) => {
+    setPhModelLoading(true);
+    setPhModelError(null);
+    try {
+      const response = await fetch(`/api/assets/polyhaven/models?q=${encodeURIComponent(q)}`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Poly Haven model search failed.');
+      setPhModelItems(Array.isArray(data.items) ? data.items : []);
+    } catch (err) {
+      setPhModelError(err instanceof Error ? err.message : 'Could not search Poly Haven models.');
+    } finally {
+      setPhModelLoading(false);
+    }
+  };
+
+  const importPolyHavenModel = async (item: PolyHavenModelItem) => {
+    setPhModelImporting(item.id);
+    setPhModelError(null);
+    try {
+      const detailsResponse = await fetch(`/api/assets/polyhaven/models/${encodeURIComponent(item.id)}`);
+      const details = await detailsResponse.json();
+      if (!detailsResponse.ok) throw new Error(details.error || 'Could not verify this model for import.');
+      if (!details.importAvailable || details.asset?.format !== 'glb') {
+        throw new Error('This model has no compatible single-file GLB download. Choose another model or use a local GLB file.');
+      }
+      const downloadResponse = await fetch(`/api/assets/polyhaven/models/${encodeURIComponent(item.id)}/download`);
+      if (!downloadResponse.ok) {
+        const errorData = await downloadResponse.json().catch(() => ({}));
+        throw new Error(errorData.error || 'Model download failed.');
+      }
+      const blob = await downloadResponse.blob();
+      if (!blob.size || blob.size > 250 * 1024 * 1024) throw new Error('Downloaded model is empty or exceeds the 250 MB import limit.');
+      const file = new File([blob], `${item.id}.glb`, { type: 'model/gltf-binary' });
+      const source: ImportedAssetSource = {
+        providerId: 'polyhaven',
+        providerAssetId: item.id,
+        sourceUrl: details.asset.sourceUrl,
+        licenseId: details.asset.license.spdxId,
+        attributionText: details.asset.attributionText,
+        authors: details.asset.metadata?.authors || item.authors,
+      };
+      onImportGlbFile(file, source);
+      setFeedback(`Imported "${item.name}" from Poly Haven into the 3D scene.`);
+    } catch (err) {
+      setPhModelError(err instanceof Error ? err.message : 'Could not import this Poly Haven model.');
+    } finally {
+      setPhModelImporting(null);
+    }
+  };
+
   const searchSketchfab = async (q = sfQuery) => {
     setSfLoading(true);
     setSfError(null);
@@ -147,8 +206,9 @@ export const FreeLibrariesPanel: React.FC<FreeLibrariesPanelProps> = ({
     if (subTab === 'polyhaven' && phItems.length === 0) {
       loadPolyHaven(phType, phQuery);
     }
-    if (subTab === 'models' && sfItems.length === 0) {
-      searchSketchfab(sfQuery);
+    if (subTab === 'models') {
+      if (phModelItems.length === 0) searchPolyHavenModels();
+      if (sfItems.length === 0) searchSketchfab(sfQuery);
     }
     if (subTab === 'audio' && fsConfigured === null) {
       searchFreesound(fsQuery);
@@ -481,6 +541,52 @@ export const FreeLibrariesPanel: React.FC<FreeLibrariesPanelProps> = ({
                 </label>
               </div>
 
+              {/* Live Poly Haven model catalog and one-click GLB import */}
+              <section className="space-y-4 rounded-xl border border-white/10 bg-[#11161f] p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-display text-sm font-semibold text-white">Poly Haven 3D Model Library</h3>
+                    <p className="mt-1 text-xs text-slate-400">Search CC0 models and import compatible GLB files directly into the active scene.</p>
+                  </div>
+                  <a href="https://polyhaven.com/models" target="_blank" rel="noreferrer" className="text-[11px] text-[#F2B854] hover:underline">Browse Poly Haven <ExternalLink className="inline h-3 w-3" /></a>
+                </div>
+                <form onSubmit={(e) => { e.preventDefault(); searchPolyHavenModels(phModelQuery); }} className="flex flex-wrap gap-2">
+                  <div className="relative min-w-[190px] flex-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                    <input value={phModelQuery} onChange={(e) => setPhModelQuery(e.target.value)} placeholder="Search trees, furniture, buildings…" className="w-full rounded-lg border border-white/10 bg-[#090B0E] py-2 pl-9 pr-3 text-xs text-white placeholder-slate-500" />
+                  </div>
+                  <button type="submit" disabled={phModelLoading} className="rounded-lg bg-[#1D222B] px-4 py-2 text-xs font-medium text-white hover:bg-[#28303D] disabled:opacity-60">Search Models</button>
+                </form>
+                {phModelError && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200">{phModelError}</p>}
+                {phModelLoading ? (
+                  <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-400"><Loader2 className="h-4 w-4 animate-spin text-[#D99B38]" />Searching Poly Haven models…</div>
+                ) : phModelItems.length ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {phModelItems.map((model) => (
+                      <article key={model.id} className="overflow-hidden rounded-lg border border-white/8 bg-[#151a23]">
+                        <div className="aspect-[4/3] bg-[#090d13]">
+                          <img src={model.thumbnailUrl} alt={model.name} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
+                        </div>
+                        <div className="space-y-2 p-3">
+                          <div>
+                            <p className="truncate text-xs font-semibold text-white">{model.name}</p>
+                            <p className="mt-0.5 truncate text-[10px] text-slate-400">{model.category || '3D model'} · CC0</p>
+                            <p className="mt-1 line-clamp-2 text-[10px] text-slate-500">{model.authors.length ? `By ${model.authors.join(', ')}` : 'Poly Haven contributor'}</p>
+                          </div>
+                          <button type="button" onClick={() => importPolyHavenModel(model)} disabled={phModelImporting !== null} className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#D99B38] px-3 py-2 text-[11px] font-semibold text-[#0B0D11] hover:bg-[#E5AA4B] disabled:cursor-not-allowed disabled:opacity-60">
+                            {phModelImporting === model.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                            {phModelImporting === model.id ? 'Importing…' : 'Import into Scene'}
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="py-6 text-center text-xs text-slate-500">No models found. Try another search.</p>
+                )}
+                <p className="border-t border-white/8 pt-3 text-[10px] text-slate-500">Powered by Poly Haven · CC0 assets · Downloads checked server-side and limited to 250 MB.</p>
+              </section>
+
               {/* Sketchfab API Search */}
               <div className="space-y-4">
                 <form
@@ -496,7 +602,7 @@ export const FreeLibrariesPanel: React.FC<FreeLibrariesPanelProps> = ({
                       type="text"
                       value={sfQuery}
                       onChange={(e) => setSfQuery(e.target.value)}
-                      placeholder="Search free downloadable Sketchfab models (car, rifle, castle, tree)…"
+                      placeholder="Search downloadable Sketchfab models (car, castle, tree, furniture)…"
                       className="w-full rounded-lg border border-white/10 bg-[#090B0E] py-2 pl-9 pr-3 text-xs text-white placeholder-slate-500"
                     />
                   </div>
