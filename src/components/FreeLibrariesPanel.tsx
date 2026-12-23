@@ -163,6 +163,8 @@ export const FreeLibrariesPanel: React.FC<FreeLibrariesPanelProps> = ({
         licenseId: details.asset.license.spdxId,
         attributionText: details.asset.attributionText,
         authors: details.asset.metadata?.authors || item.authors,
+        category: details.asset.metadata?.category || item.category,
+        tags: details.asset.metadata?.tags || item.tags,
       };
       onImportGlbFile(file, source);
       setFeedback(`Imported "${item.name}" from Poly Haven into the 3D scene.`);
