@@ -693,10 +693,9 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
             model.scale.setScalar(4.2 / maxDim);
             model.updateMatrixWorld(true);
             const groundedBounds = new THREE.Box3().setFromObject(model);
-            model.position.y -= groundedBounds.min.y;
             model.rotation.y = s.rotationY;
             model.scale.multiplyScalar(s.scale);
-            model.position.set(s.position[0], y, s.position[2]);
+            model.position.set(s.position[0], y - groundedBounds.min.y, s.position[2]);
             worldGroup.remove(built.group);
             worldGroup.add(model);
           }, undefined, (error) => {
