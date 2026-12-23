@@ -46,6 +46,7 @@ import {
   type ViewportTool,
 } from './lib/studioTypes';
 import type { CsgRecipe, ImportedAssetSource, ImportedGlbAsset } from './lib/types';
+import { listStoredGlbAssets, storeGlbAsset } from './engine/projectAssetStore';
 import { DEFAULT_CYBERPUNK_GAME, PROMPT_IDEAS } from './lib/defaultCyberpunkGame';
 import { downloadStandaloneGame } from './lib/exportGame';
 import { gameAudio } from './engine/audioEngine';
@@ -165,6 +166,17 @@ function OmniverseStudioApp() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    listStoredGlbAssets().then((records) => {
+      if (!active) return;
+      setImportedGlbs(records.map(({ asset, blob }) => ({ ...asset, url: URL.createObjectURL(blob) })));
+    }).catch((error) => {
+      console.warn('[Assets] Could not restore locally stored GLB assets.', error);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => setUser(u));
     fetch('/api/studio/status')
       .then((r) => (r.ok ? r.json() : null))
@@ -267,11 +279,13 @@ function OmniverseStudioApp() {
 
   const handleImportGlbFile = (file: File, source?: ImportedAssetSource) => {
     const url = URL.createObjectURL(file);
-    const id = `glb-${Date.now()}`;
-    setImportedGlbs((prev) => [
-      ...prev,
-      { id, name: file.name, url, scale: 1.0, position: [0, 0, Math.max(-18, stats.playerPos[2] - 6)], ...(source ? { source } : {}) },
-    ]);
+    const id = `glb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const asset: ImportedGlbAsset = { id, name: file.name, url, scale: 1.0, position: [0, 0, Math.max(-18, stats.playerPos[2] - 6)], ...(source ? { source } : {}) };
+    setImportedGlbs((prev) => [...prev, asset]);
+    storeGlbAsset(asset, file).catch((error) => {
+      console.warn('[Assets] Could not persist imported GLB in this browser.', error);
+      showToast(`Imported "${file.name}" for this session; browser storage was unavailable.`);
+    });
     setLogs((prev) => [
       { id: `log-${id}`, kind: 'vehicle', label: 'GLB', value: file.name },
       ...prev.slice(0, 5),
