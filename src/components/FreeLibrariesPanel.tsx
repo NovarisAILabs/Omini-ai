@@ -4,6 +4,7 @@ import {
   Check,
   Code2,
   Copy,
+  Download,
   ExternalLink,
   Image as ImageIcon,
   Loader2,
