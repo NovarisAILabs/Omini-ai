@@ -152,6 +152,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
   useEffect(() => {
     worldRef.current = world;
     sceneHandlesRef.current?.rebuildWorld(world);
+    sceneHandlesRef.current?.syncGlbs(importedGlbsRef.current);
     sceneHandlesRef.current?.applyLighting(lightingPresetRef.current, world);
     if (playModeRef.current) sceneHandlesRef.current?.resetGame(true);
   }, [world]);
@@ -175,6 +176,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
   useEffect(() => {
     importedGlbsRef.current = importedGlbs;
+    sceneHandlesRef.current?.rebuildWorld(worldRef.current);
     sceneHandlesRef.current?.syncGlbs(importedGlbs);
   }, [importedGlbs]);
 
@@ -778,8 +780,19 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
     const syncGlbs = (items: ImportedGlbAsset[]) => {
       const loader = new GLTFLoader();
+      const structureAssetIds = new Set(
+        worldRef.current.structures
+          .map((structure) => resolveWorldStructureAsset(structure, items)?.id)
+          .filter((id): id is string => Boolean(id)),
+      );
+      for (const [id, entry] of glbEntries) {
+        if (structureAssetIds.has(id) || !items.some((item) => item.id === id)) {
+          glbGroup.remove(entry);
+          glbEntries.delete(id);
+        }
+      }
       for (const item of items) {
-        if (glbEntries.has(item.id)) continue;
+        if (structureAssetIds.has(item.id) || glbEntries.has(item.id)) continue;
         const placeholder = new THREE.Group();
         glbEntries.set(item.id, placeholder);
         glbGroup.add(placeholder);
