@@ -261,12 +261,33 @@ export interface FreesoundItem {
   license: string;
 }
 
+export interface PolyHavenModelItem {
+  id: string;
+  name: string;
+  category: string;
+  tags: string[];
+  authors: string[];
+  thumbnailUrl: string;
+  sourceUrl: string;
+  license: 'CC0-1.0';
+}
+
+export interface ImportedAssetSource {
+  providerId: string;
+  providerAssetId: string;
+  sourceUrl: string;
+  licenseId: string;
+  attributionText: string;
+  authors?: string[];
+}
+
 export interface ImportedGlbAsset {
   id: string;
   name: string;
   url: string; // Object URL or HTTPS URL
   scale: number;
   position: [number, number, number];
+  source?: ImportedAssetSource;
 }
 
 export interface GameHudState {
