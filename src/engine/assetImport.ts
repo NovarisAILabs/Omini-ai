@@ -34,7 +34,7 @@ export function isTrustedPolyHavenDownload(value: unknown): value is string {
   if (typeof value !== 'string' || value.length > MAX_ASSET_URL_LENGTH) return false;
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && (url.hostname === 'dl.polyhaven.org' || url.hostname.endsWith('.polyhaven.org'));
+    return url.protocol === 'https:' && (url.hostname === 'dl.polyhaven.org' || url.hostname.endsWith('.polyhaven.org') || url.hostname === 'cdn.polyhaven.com');
   } catch {
     return false;
   }
