@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Code2, Copy, Check, Trash2, X, Layers, Mountain, Sparkles } from 'lucide-react';
 import type { GameBlueprint } from '../lib/studioTypes';
 import { FreeLibrariesPanel } from './FreeLibrariesPanel';
-import type { CsgRecipe } from '../lib/types';
+import type { CsgRecipe, ImportedAssetSource } from '../lib/types';
 
 interface DrawerProps {
   mode: 'objects' | 'scripts' | 'terrain' | 'libraries';
@@ -12,7 +12,7 @@ interface DrawerProps {
   onRemoveEntity: (id: string) => void;
   onApplyHdri: (url: string, name: string) => void;
   onApplyGroundTexture: (url: string, name: string) => void;
-  onImportGlbFile: (file: File) => void;
+  onImportGlbFile: (file: File, source?: ImportedAssetSource) => void;
   onSpawnCsg: (recipe: CsgRecipe) => void;
   onClose: () => void;
 }
