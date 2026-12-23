@@ -32,6 +32,8 @@ export interface WorldStructure {
   id: string;
   name: string;
   archetype: 'monolith' | 'spire' | 'shrine' | 'arch' | 'mech' | 'starship' | 'ruin' | 'pillar' | 'beacon';
+  /** Semantic hint used to match locally imported library assets during world assembly. */
+  assetQuery?: string;
   position: [number, number, number];
   rotationY: number;
   scale: number;
@@ -279,6 +281,8 @@ export interface ImportedAssetSource {
   licenseId: string;
   attributionText: string;
   authors?: string[];
+  category?: string;
+  tags?: string[];
 }
 
 export interface ImportedGlbAsset {
