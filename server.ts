@@ -763,9 +763,11 @@ app.get('/api/assets/polyhaven/models', async (req, res) => {
       thumbnail_url?: string;
     }>;
     const items = Object.entries(catalog)
-      .filter(([id, meta]) => !query || [
-        id, meta.name || '', meta.category || '', ...(meta.categories || []), ...(meta.tags || []),
-      ].some((value) => value.toLowerCase().includes(query)))
+      .filter(([id, meta]) => {
+        const searchable = [id, meta.name || '', meta.category || '', ...(meta.categories || []), ...(meta.tags || [])];
+        const excluded = searchable.some((value) => /weapon|firearm|ammunition/i.test(value));
+        return !excluded && (!query || searchable.some((value) => value.toLowerCase().includes(query)));
+      })
       .sort((a, b) => (b[1].download_count || 0) - (a[1].download_count || 0))
       .slice(0, 24)
       .map(([id, meta]) => ({
@@ -831,6 +833,72 @@ app.get('/api/assets/polyhaven/models/:id', async (req, res) => {
   }
 });
 
+
+app.get('/api/assets/polyhaven/models/:id/download', async (req, res) => {
+  const assetId = String(req.params.id || '');
+  if (!/^[a-zA-Z0-9_-]{1,100}$/.test(assetId)) {
+    res.status(400).json({ error: 'Invalid Poly Haven model id.' });
+    return;
+  }
+  try {
+    const [infoResponse, filesResponse] = await Promise.all([
+      fetch(`https://api.polyhaven.com/info/${encodeURIComponent(assetId)}`, {
+        headers: POLYHAVEN_HEADERS, signal: AbortSignal.timeout(10_000),
+      }),
+      fetch(`https://api.polyhaven.com/files/${encodeURIComponent(assetId)}`, {
+        headers: POLYHAVEN_HEADERS, signal: AbortSignal.timeout(10_000),
+      }),
+    ]);
+    if (!infoResponse.ok || !filesResponse.ok) {
+      res.status(502).json({ error: 'Poly Haven could not resolve this model download.' });
+      return;
+    }
+    const info = await infoResponse.json() as { type?: number };
+    if (info.type !== 2) {
+      res.status(400).json({ error: 'Only Poly Haven 3D models can be imported here.' });
+      return;
+    }
+    const files = await filesResponse.json();
+    const download = findPolyHavenModelDownload(files);
+    if (!download || download.format !== 'glb' || !isTrustedPolyHavenDownload(download.url)) {
+      res.status(409).json({ error: 'No compatible single-file GLB is available for this model.' });
+      return;
+    }
+    const maxBytes = 250 * 1024 * 1024;
+    if (download.size && download.size > maxBytes) {
+      res.status(413).json({ error: 'This model exceeds the 250 MB import limit.' });
+      return;
+    }
+    const upstream = await fetch(download.url, { signal: AbortSignal.timeout(90_000) });
+    if (!upstream.ok || !upstream.body) {
+      res.status(502).json({ error: 'Poly Haven model file could not be downloaded.' });
+      return;
+    }
+    const contentLength = Number(upstream.headers.get('content-length') || download.size || 0);
+    if (contentLength > maxBytes) {
+      res.status(413).json({ error: 'This model exceeds the 250 MB import limit.' });
+      return;
+    }
+    res.setHeader('Content-Type', 'model/gltf-binary');
+    res.setHeader('Content-Disposition', `attachment; filename="${assetId}.glb"`);
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    const { Readable, Transform } = await import('node:stream');
+    let bytesSent = 0;
+    const limiter = new Transform({
+      transform(chunk, _encoding, callback) {
+        bytesSent += chunk.length;
+        callback(bytesSent > maxBytes ? new Error('Model exceeded the 250 MB import limit.') : null, chunk);
+      },
+    });
+    limiter.on('error', (error) => {
+      if (!res.destroyed) res.destroy(error);
+    });
+    Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream).pipe(limiter).pipe(res);
+  } catch (err) {
+    if (!res.headersSent) res.status(502).json({ error: err instanceof Error ? err.message : 'Poly Haven download failed.' });
+    else res.destroy(err instanceof Error ? err : undefined);
+  }
+});
 
 app.get('/api/assets/polyhaven/hdris', async (_req, res) => {
   try {
