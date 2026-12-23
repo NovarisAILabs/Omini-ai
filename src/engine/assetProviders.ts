@@ -36,10 +36,10 @@ const PROVIDERS: AssetProviderDescriptor[] = [
     website: 'https://polyhaven.com/',
     integration: 'integrated',
     licenseMode: 'cc0',
-    kinds: ['texture', 'hdri'],
+    kinds: ['model', 'texture', 'hdri', 'environment'],
     searchAvailable: true,
     directImportAvailable: true,
-    notes: 'Current integration searches HDRIs and textures. Model-library integration is not yet implemented.',
+    notes: 'Live API search and direct GLB/GLTF download metadata for CC0 models, plus existing HDRI and texture support. Live API use requires a visible Poly Haven credit.',
   },
   {
     id: 'sketchfab',
