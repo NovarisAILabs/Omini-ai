@@ -27,6 +27,8 @@ jobs:
         run: npm install --legacy-peer-deps --no-package-lock
       - name: Unit tests
         run: npm test
+      - name: Blender worker unit tests
+        run: python3 -m unittest discover -s blender-worker -p 'test_*.py'
       - name: Type-check
         run: npx tsc --noEmit
       - name: Production build
