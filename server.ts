@@ -208,6 +208,7 @@ const WORLD_JSON_SCHEMA = {
             type: 'string',
             enum: ['monolith', 'spire', 'shrine', 'arch', 'mech', 'starship', 'ruin', 'pillar', 'beacon'],
           },
+          assetQuery: { type: 'string', description: 'Short searchable description of a real 3D library asset that should represent this structure, using concrete asset nouns and visual category words.' },
           x: { type: 'number' },
           y: { type: 'number' },
           z: { type: 'number' },
@@ -342,6 +343,7 @@ app.post('/api/agents/generate-world', async (req, res) => {
         ? data.structures.slice(0, 12).map((s: Record<string, unknown>, i: number) => ({
             id: String(s.id || `str-${i + 1}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) || `str-${i + 1}`,
             name: String(s.name || `Structure ${i + 1}`).slice(0, 64),
+            assetQuery: String(s.assetQuery || `${s.name || ''} ${s.archetype || ''}`).replace(/[^a-zA-Z0-9 _-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120),
             archetype: ['monolith', 'spire', 'shrine', 'arch', 'mech', 'starship', 'ruin', 'pillar', 'beacon'].includes(String(s.archetype))
               ? String(s.archetype)
               : 'pillar',
