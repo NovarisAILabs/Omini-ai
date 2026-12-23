@@ -29,6 +29,7 @@ import {
 import { buildCsgMesh } from '../engine/csgSculptor';
 import { gameAudio } from '../engine/audioEngine';
 import { NpcNavigationSystem } from '../engine/npcNavigation';
+import { resolveWorldStructureAsset } from '../engine/worldAssetResolver';
 
 interface ProjectedLabel {
   id: string;
@@ -649,16 +650,59 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         worldGroup.add(trunks, leaves);
       }
 
+      const structureLoader = new GLTFLoader();
       for (const s of spec.structures) {
         const built = buildWorldStructure(s);
         const gy = groundHeightAt(s.position[0], s.position[2], spec.terrainAmplitude, spec.terrainFrequency);
         const isFloating = s.archetype === 'monolith' && s.position[1] > 1.5;
-        built.group.position.set(s.position[0], isFloating ? gy + s.position[1] : gy, s.position[2]);
+        const y = isFloating ? gy + s.position[1] : gy;
+        built.group.position.set(s.position[0], y, s.position[2]);
         built.group.rotation.y = s.rotationY;
         built.group.scale.setScalar(s.scale);
         worldGroup.add(built.group);
         animatedParts.push(...built.animated);
         addContactShadow(worldGroup, s.scale * 1.65, s.position[0], gy, s.position[2]);
+
+        // Prefer a matching imported library model; keep the procedural build as a safe fallback.
+        const selectedAsset = resolveWorldStructureAsset(s, importedGlbsRef.current);
+        if (selectedAsset) {
+          structureLoader.load(selectedAsset.url, (gltf) => {
+            if (built.group.parent !== worldGroup) {
+              gltf.scene.traverse((node) => {
+                const mesh = node as THREE.Mesh;
+                if (mesh.isMesh) {
+                  mesh.geometry?.dispose();
+                  const material = mesh.material;
+                  if (Array.isArray(material)) material.forEach((entry) => entry.dispose());
+                  else material?.dispose();
+                }
+              });
+              return;
+            }
+            const model = gltf.scene;
+            model.traverse((node) => {
+              const mesh = node as THREE.Mesh;
+              if (mesh.isMesh) {
+                mesh.castShadow = !isSoftwareGl;
+                mesh.receiveShadow = true;
+              }
+            });
+            const bounds = new THREE.Box3().setFromObject(model);
+            const size = bounds.getSize(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z, 0.01);
+            model.scale.setScalar(4.2 / maxDim);
+            model.updateMatrixWorld(true);
+            const groundedBounds = new THREE.Box3().setFromObject(model);
+            model.position.y -= groundedBounds.min.y;
+            model.rotation.y = s.rotationY;
+            model.scale.multiplyScalar(s.scale);
+            model.position.set(s.position[0], y, s.position[2]);
+            worldGroup.remove(built.group);
+            worldGroup.add(model);
+          }, undefined, (error) => {
+            console.warn('[World assets] Imported model failed to load; keeping procedural fallback.', error);
+          });
+        }
       }
 
       npcNavigation.setObstacles(spec.structures.map((structure) => ({
