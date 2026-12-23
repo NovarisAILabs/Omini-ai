@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { AGENCY_AGENT_COUNT, AGENCY_DIVISIONS, AGENCY_SPECIALISTS, selectAgencySpecialists } from './src/brain/agencyCatalog';
 import { validateGeneratedProject, normalizeGeneratedFiles } from './src/brain/projectValidation';
 import { listAssetProviders } from './src/engine/assetProviders';
-import { findPolyHavenModelDownload, normalizePolyHavenModel } from './src/engine/assetImport';
+import { findPolyHavenModelDownload, isTrustedPolyHavenDownload, normalizePolyHavenModel } from './src/engine/assetImport';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
