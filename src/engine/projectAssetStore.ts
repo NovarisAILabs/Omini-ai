@@ -35,6 +35,10 @@ export async function storeGlbAsset(asset: ImportedGlbAsset, file: Blob): Promis
   if (!file.size || file.size > MAX_STORED_BYTES) {
     throw new Error('GLB file is empty or exceeds the 250 MB local storage limit.');
   }
+  const header = new DataView(await file.slice(0, 12).arrayBuffer());
+  if (header.byteLength < 12 || header.getUint32(0, true) !== 0x46546c67 || header.getUint32(4, true) !== 2 || header.getUint32(8, true) !== file.size) {
+    throw new Error('Only structurally valid GLB 2.0 files can be saved in the project asset library.');
+  }
   const record: StoredGlbRecord = {
     id: asset.id,
     asset: {
