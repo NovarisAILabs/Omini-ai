@@ -693,11 +693,14 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
             model.scale.setScalar(4.2 / maxDim);
             model.updateMatrixWorld(true);
             const groundedBounds = new THREE.Box3().setFromObject(model);
-            model.rotation.y = s.rotationY;
-            model.scale.multiplyScalar(s.scale);
-            model.position.set(s.position[0], y - groundedBounds.min.y, s.position[2]);
+            model.position.y -= groundedBounds.min.y;
+            const importedGroup = new THREE.Group();
+            importedGroup.position.set(s.position[0], y, s.position[2]);
+            importedGroup.rotation.y = s.rotationY;
+            importedGroup.scale.setScalar(s.scale);
+            importedGroup.add(model);
             worldGroup.remove(built.group);
-            worldGroup.add(model);
+            worldGroup.add(importedGroup);
           }, undefined, (error) => {
             console.warn('[World assets] Imported model failed to load; keeping procedural fallback.', error);
           });
