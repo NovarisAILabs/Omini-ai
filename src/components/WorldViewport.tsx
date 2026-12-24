@@ -1028,6 +1028,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     let disposed = false;
     let labelAccum = 0;
     let hudAccum = 0;
+    let lastPhysicsCameraMode = cameraModeRef.current;
 
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -1047,6 +1048,10 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       const dt = Math.min(clock.getDelta(), 0.08);
       const elapsed = clock.elapsedTime;
       let physicsSteppedThisFrame = false;
+      if (physicsWorld && cameraModeRef.current !== lastPhysicsCameraMode) {
+        if (cameraModeRef.current === 'walk') physicsWorld.setCharacterPosition([camera.position.x, camera.position.y, camera.position.z]);
+        lastPhysicsCameraMode = cameraModeRef.current;
+      }
 
       for (const mixer of glbMixers.values()) mixer.update(dt);
 
