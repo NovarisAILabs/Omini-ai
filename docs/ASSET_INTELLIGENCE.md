@@ -32,3 +32,18 @@ Imported models now pass through one reusable pipeline rather than requiring a h
 The pipeline is intentionally evidence-driven. A vehicle label alone does not enable vehicle control without wheel evidence; a character label does not prove a skeletal rig exists. The adapter registry is an extension point: a plan marked ready means the asset has the required evidence, not that every adapter implementation is already installed.
 
 Run focused checks with `npm run test:asset-runtime`. The full engine validation workflow also runs TypeScript and production build checks.
+
+
+## Runtime adapter activation
+
+The world viewport now registers concrete adapters for imported structures and imported library models through the same registry:
+
+- **Physics body:** registers the inferred collider with the existing Rapier world and removes it when the asset leaves the scene.
+- **Animation player:** selects an available imported clip and advances its Three.js animation mixer in the shared runtime update loop.
+- **Character navigation:** connects structurally verified rigged character/animal assets to the existing Yuka navigation system.
+- **Generic interaction:** exposes inferred interaction metadata on the imported object for world interaction systems.
+- **Foliage motion:** applies a small bounded sway to imported foliage assets.
+
+Vehicle wheel control and door hinge simulation remain unavailable adapters. Their evidence is retained, but the registry does not claim those controllers are operational. The validator reports those missing implementations when the asset has enough evidence to request them.
+
+Imported structure models and library models now share the same runtime session lifecycle: initialize, update, dispose. Physics and animation sessions are cleaned up when assets are removed or the viewport is disposed.
