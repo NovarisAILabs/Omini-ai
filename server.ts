@@ -2,6 +2,10 @@ import 'dotenv/config';
 import express from 'express';
 import http from 'http';
 import path from 'path';
+import os from 'node:os';
+import { promises as fs } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { GoogleGenAI } from '@google/genai';
@@ -15,6 +19,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
+const execFileAsync = promisify(execFile);
+const BLENDER_WORKER_ENABLED = process.env.OMINI_BLENDER_ENABLED === 'true'
+  && Boolean(process.env.OMINI_BLENDER_BIN?.trim());
+const BLENDER_WORKER_PYTHON = process.env.OMINI_BLENDER_PYTHON?.trim() || 'python3';
+const BLENDER_WORKER_SCRIPT = path.join(__dirname, 'blender-worker', 'process_glb.py');
+let blenderJobActive = false;
+const blenderRequestTimes = new Map<string, number>();
 const app = express();
 app.use(express.json({ limit: '2mb' }));
 
@@ -738,10 +749,101 @@ app.get('/api/assets/providers', (_req, res) => {
     worldAssembly: {
       libraryAssetsPreferred: true,
       proceduralFallback: true,
-      blenderWorker: 'not-configured',
+      blenderWorker: BLENDER_WORKER_ENABLED ? 'ready' : 'not-configured',
     },
   });
 });
+
+
+
+// ---------- Optional isolated Blender GLB processing ----------
+// Disabled by default. Enable only on a trusted, self-hosted server with Blender
+// installed and resource limits configured. The worker never accepts URLs/scripts.
+app.post(
+  '/api/assets/process-glb',
+  express.raw({ type: ['model/gltf-binary', 'application/octet-stream'], limit: '250mb' }),
+  async (req, res) => {
+    if (!BLENDER_WORKER_ENABLED) {
+      res.status(503).json({ error: 'Blender processing is not enabled on this server.' });
+      return;
+    }
+    const origin = req.get('origin');
+    const host = req.get('host');
+    if (!origin || !host) {
+      res.status(403).json({ error: 'A same-origin browser request is required.' });
+      return;
+    }
+    try {
+      if (new URL(origin).host !== host) {
+        res.status(403).json({ error: 'Cross-origin Blender processing requests are not allowed.' });
+        return;
+      }
+    } catch {
+      res.status(403).json({ error: 'Invalid request origin.' });
+      return;
+    }
+    const ip = req.ip || 'unknown';
+    const now = Date.now();
+    const lastRequest = blenderRequestTimes.get(ip) || 0;
+    if (now - lastRequest < 60_000) {
+      res.status(429).json({ error: 'Please wait one minute before processing another model.' });
+      return;
+    }
+    if (blenderJobActive) {
+      res.status(429).json({ error: 'The Blender worker is busy. Try again shortly.' });
+      return;
+    }
+    if (!Buffer.isBuffer(req.body) || req.body.length < 20 || req.body.length > 250 * 1024 * 1024) {
+      res.status(400).json({ error: 'Upload a valid GLB file between 20 bytes and 250 MB.' });
+      return;
+    }
+    const input = req.body;
+    if (input.readUInt32LE(0) !== 0x46546c67 || input.readUInt32LE(4) !== 2 || input.readUInt32LE(8) !== input.length) {
+      res.status(400).json({ error: 'The uploaded file is not a structurally valid GLB 2.0 file.' });
+      return;
+    }
+
+    blenderRequestTimes.set(ip, now);
+    blenderJobActive = true;
+    let temporary = '';
+    try {
+      temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'omini-blender-'));
+      const inputPath = path.join(temporary, 'input.glb');
+      const outputPath = path.join(temporary, 'processed.glb');
+      await fs.writeFile(inputPath, input, { flag: 'wx', mode: 0o600 });
+      await execFileAsync(BLENDER_WORKER_PYTHON, [
+        BLENDER_WORKER_SCRIPT,
+        '--input', inputPath,
+        '--output', outputPath,
+        '--blender', process.env.OMINI_BLENDER_BIN!.trim(),
+        '--timeout', '300',
+      ], {
+        cwd: temporary,
+        timeout: 330_000,
+        maxBuffer: 1024 * 1024,
+        windowsHide: true,
+      });
+      const output = await fs.readFile(outputPath);
+      if (output.length < 20 || output.length > 250 * 1024 * 1024
+        || output.readUInt32LE(0) !== 0x46546c67
+        || output.readUInt32LE(4) !== 2
+        || output.readUInt32LE(8) !== output.length) {
+        throw new Error('Blender produced an invalid GLB output.');
+      }
+      res.setHeader('Content-Type', 'model/gltf-binary');
+      res.setHeader('Content-Disposition', 'attachment; filename="omini-processed.glb"');
+      res.setHeader('X-Omini-Processed', 'true');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(output);
+    } catch (error) {
+      console.error('[Blender worker] Processing failed:', error instanceof Error ? error.message : error);
+      if (!res.headersSent) res.status(502).json({ error: 'Blender could not process this model. The original import remains available.' });
+    } finally {
+      blenderJobActive = false;
+      if (temporary) await fs.rm(temporary, { recursive: true, force: true }).catch(() => undefined);
+    }
+  },
+);
 
 // ---------- Free External Asset & Audio APIs (Poly Haven, Sketchfab, Freesound) ----------
 
