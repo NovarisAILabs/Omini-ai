@@ -15,3 +15,20 @@ The viewport now creates live Rapier rigid bodies and box-proxy colliders from t
 ## Design rule
 
 Keep these decisions inside Omini-ai's asset/runtime pipeline. The user prompt describes the experience; the engine discovers assets, analyses them, chooses sensible defaults, reports unsupported capabilities and uses safe fallbacks.
+
+
+## Universal seven-stage asset runtime
+
+Imported models now pass through one reusable pipeline rather than requiring a hand-written feature for every asset category:
+
+1. **Understand:** inspect model nodes, mesh/vertex counts, bounds, skinning/bones, metadata and animation names.
+2. **Infer capabilities:** combine semantic clues with structural evidence and confidence scores. Unsupported capabilities are not asserted.
+3. **Plan behaviours:** map inferred capabilities to reusable runtime adapter plans.
+4. **Plan physics:** derive conservative collider dimensions and physical properties from the model and its inferred profile, with a fixed-body fallback when evidence is insufficient.
+5. **Adapt runtime:** expose a pluggable adapter registry with initialize/update/dispose lifecycle hooks so engine systems can be added without adding asset-specific branches.
+6. **Validate:** check physics values, geometry bounds, capability availability and missing adapter implementations; attach validation results to imported asset runtime metadata.
+7. **Orchestrate:** expose `analyzeImportedAssetRuntime` as the single entry point used by the world viewport for every imported model.
+
+The pipeline is intentionally evidence-driven. A vehicle label alone does not enable vehicle control without wheel evidence; a character label does not prove a skeletal rig exists. The adapter registry is an extension point: a plan marked ready means the asset has the required evidence, not that every adapter implementation is already installed.
+
+Run focused checks with `npm run test:asset-runtime`. The full engine validation workflow also runs TypeScript and production build checks.
