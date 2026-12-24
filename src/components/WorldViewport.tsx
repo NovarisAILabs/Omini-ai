@@ -33,6 +33,8 @@ import { resolveWorldStructureAsset } from '../engine/worldAssetResolver';
 import { inferAssetIntelligence, selectAssetAnimationClip } from '../engine/assetIntelligence';
 import { analyzeImportedAssetRuntime } from '../engine/universalAssetPipeline';
 import { ImportedAssetPhysicsWorld } from '../engine/importedAssetPhysics';
+import { AssetRuntimeAdapterRegistry, validateImportedAssetRuntime } from '../engine/assetRuntimeValidation';
+import { createWorldAssetRuntimeAdapters } from '../engine/worldAssetRuntimeAdapters';
 
 interface ProjectedLabel {
   id: string;
@@ -309,6 +311,24 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       physicsAssetQueue.set(id, { position, rotationY, descriptor });
       physicsWorld?.syncAsset(id, position, rotationY, descriptor);
     };
+    const assetRuntimeRegistry = new AssetRuntimeAdapterRegistry();
+    const assetRuntimeSessions = new Map<string, { update: (deltaSeconds: number) => void; dispose: () => void }>();
+    for (const adapter of createWorldAssetRuntimeAdapters({
+      registerPhysics: (id, object, descriptor) => {
+        physicsVisualEntries.set(id, object);
+        syncPhysicsAsset(id, [object.position.x, object.position.y, object.position.z], object.rotation.y, descriptor);
+      },
+      removePhysics: (id) => {
+        physicsWorld?.removeAsset(id);
+        physicsAssetQueue.delete(id);
+        physicsVisualEntries.delete(id);
+      },
+      navigation: npcNavigation,
+    })) assetRuntimeRegistry.register(adapter);
+    const disposeAssetRuntime = (id: string) => {
+      assetRuntimeSessions.get(id)?.dispose();
+      assetRuntimeSessions.delete(id);
+    };
     const raycastTargets: THREE.Object3D[] = [];
 
     // Game runtime state
@@ -534,6 +554,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     const rebuildWorld = (spec: WorldSpec) => {
       for (const id of [...physicsAssetQueue.keys()]) {
         if (!id.startsWith('structure:')) continue;
+        disposeAssetRuntime(id);
         physicsWorld?.removeAsset(id);
         physicsAssetQueue.delete(id);
         physicsVisualEntries.delete(id);
@@ -727,8 +748,12 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
               { category: selectedAsset.source?.category || '', tags: selectedAsset.source?.tags || [] },
               gltf.animations.map((clip) => clip.name),
             );
-            const { evidence, understanding, plan: runtimePlan, validation: runtimeValidation } = assetRuntime;
+            const { evidence, understanding, plan: runtimePlan } = assetRuntime;
+            const runtimeValidation = validateImportedAssetRuntime(runtimePlan, assetRuntimeRegistry);
             const intelligence = understanding.intelligence;
+            const selectedAnimation = gltf.animations.length
+              ? selectAssetAnimationClip(gltf.animations.map((clip) => clip.name), intelligence.animationPreference)
+              : undefined;
             const runtimeDescriptor = {
               kind: intelligence.kind,
               behaviours: intelligence.behaviours,
@@ -740,6 +765,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
               evidence: understanding.evidence,
               physics: runtimePlan.physics,
               animationPreference: intelligence.animationPreference,
+              selectedAnimation,
               interaction: intelligence.interaction,
               colliderBounds: {
                 center: [importedCenter.x * s.scale, importedCenter.y * s.scale, importedCenter.z * s.scale],
@@ -747,23 +773,17 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
               },
             };
             model.userData.ominiAssetIntelligence = runtimeDescriptor;
-            if (gltf.animations.length) {
-              const clipName = selectAssetAnimationClip(gltf.animations.map((clip) => clip.name), intelligence.animationPreference);
-              const clip = gltf.animations.find((clip) => clip.name === clipName);
-              if (clip) {
-                const mixer = new THREE.AnimationMixer(model);
-                mixer.clipAction(clip).play();
-                glbMixers.set(`structure:${s.id}`, mixer);
-              }
-            }
             const importedGroup = new THREE.Group();
             importedGroup.userData.ominiAssetIntelligence = runtimeDescriptor;
+            importedGroup.userData.ominiAnimationClips = gltf.animations;
             physicsVisualEntries.set(`structure:${s.id}`, importedGroup);
             importedGroup.position.set(s.position[0], y, s.position[2]);
             importedGroup.rotation.y = s.rotationY;
             importedGroup.scale.setScalar(s.scale);
             importedGroup.add(model);
-            syncPhysicsAsset(`structure:${s.id}`, [s.position[0], y, s.position[2]], s.rotationY, runtimeDescriptor);
+            physicsVisualEntries.set(`structure:${s.id}`, importedGroup);
+            const session = assetRuntimeRegistry.createSession(`structure:${s.id}`, importedGroup, runtimePlan);
+            assetRuntimeSessions.set(`structure:${s.id}`, session);
             worldGroup.remove(built.group);
             worldGroup.add(importedGroup);
           }, undefined, (error) => {
@@ -851,6 +871,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       for (const [id, entry] of glbEntries) {
         if (structureAssetIds.has(id) || !items.some((item) => item.id === id)) {
           glbGroup.remove(entry);
+          disposeAssetRuntime(id);
           physicsWorld?.removeAsset(id);
           physicsAssetQueue.delete(id);
           physicsVisualEntries.delete(id);
@@ -869,7 +890,6 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
         loader.load(item.url, (gltf) => {
           const model = gltf.scene;
-          const intelligence = inferAssetIntelligence(item.name, item.source?.category || '', item.source?.tags || []);
           model.traverse((child) => {
             if ((child as THREE.Mesh).isMesh) {
               child.castShadow = !isSoftwareGl;
@@ -888,11 +908,30 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           const localBounds = new THREE.Box3().setFromObject(model);
           const colliderCenter = localBounds.getCenter(new THREE.Vector3());
           const colliderSize = localBounds.getSize(new THREE.Vector3());
+          const assetRuntime = analyzeImportedAssetRuntime(
+            model,
+            item.name,
+            { category: item.source?.category || '', tags: item.source?.tags || [] },
+            gltf.animations.map((clip) => clip.name),
+          );
+          const { understanding, plan: runtimePlan } = assetRuntime;
+          const intelligence = understanding.intelligence;
+          const runtimeValidation = validateImportedAssetRuntime(runtimePlan, assetRuntimeRegistry);
+          const selectedAnimation = gltf.animations.length
+            ? selectAssetAnimationClip(gltf.animations.map((clip) => clip.name), intelligence.animationPreference)
+            : undefined;
           const runtimeDescriptor = {
             kind: intelligence.kind,
             behaviours: intelligence.behaviours,
-            physics: intelligence.physics,
+            capabilities: understanding.capabilities,
+            adapters: runtimePlan.adapters,
+            validation: runtimeValidation,
+            confidence: understanding.confidence,
+            warnings: runtimeValidation.warnings,
+            evidence: assetRuntime.evidence,
+            physics: runtimePlan.physics,
             animationPreference: intelligence.animationPreference,
+            selectedAnimation,
             interaction: intelligence.interaction,
             colliderBounds: {
               center: [colliderCenter.x, colliderCenter.y, colliderCenter.z],
@@ -901,21 +940,13 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           };
           model.userData.ominiAssetIntelligence = runtimeDescriptor;
           model.traverse((child) => { if (child !== model) child.userData.ominiAssetIntelligence = runtimeDescriptor; });
-          if (gltf.animations.length) {
-            const clipName = selectAssetAnimationClip(gltf.animations.map((clip) => clip.name), intelligence.animationPreference);
-            const clip = gltf.animations.find((candidate) => candidate.name === clipName);
-            if (clip) {
-              const mixer = new THREE.AnimationMixer(model);
-              mixer.clipAction(clip).play();
-              glbMixers.set(item.id, mixer);
-            }
-          }
-
           const gy = groundHeightAt(item.position[0], item.position[2], worldRef.current.terrainAmplitude, worldRef.current.terrainFrequency);
           placeholder.position.set(item.position[0], gy, item.position[2]);
           placeholder.userData.ominiAssetIntelligence = runtimeDescriptor;
+          placeholder.userData.ominiAnimationClips = gltf.animations;
           placeholder.add(model);
-          syncPhysicsAsset(item.id, [item.position[0], gy, item.position[2]], 0, runtimeDescriptor);
+          const session = assetRuntimeRegistry.createSession(item.id, placeholder, runtimePlan);
+          assetRuntimeSessions.set(item.id, session);
           addContactShadow(glbGroup, 1.8, item.position[0], gy, item.position[2]);
         });
       }
@@ -1067,8 +1098,6 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         lastPhysicsCameraMode = cameraModeRef.current;
       }
 
-      for (const mixer of glbMixers.values()) mixer.update(dt);
-
       for (let i = 0; i < animatedParts.length; i++) {
         const a = animatedParts[i];
         if (a.animation === 'spin') {
@@ -1085,6 +1114,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       }
 
       npcNavigation.update(dt, [camera.position.x, camera.position.y - 2, camera.position.z], playModeRef.current);
+      for (const session of assetRuntimeSessions.values()) session.update(dt);
       for (const [id, entry] of npcEntries) {
         const mat = entry.ring.material as THREE.MeshBasicMaterial;
         mat.opacity = id === selectedNpcRef.current ? 0.92 : 0.32;
@@ -1345,6 +1375,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     return () => {
       disposed = true;
       physicsDisposed = true;
+      for (const id of [...assetRuntimeSessions.keys()]) disposeAssetRuntime(id);
       physicsWorld?.dispose();
       physicsWorld = null;
       npcNavigation.clear();
