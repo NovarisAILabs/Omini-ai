@@ -30,6 +30,7 @@ import { buildCsgMesh } from '../engine/csgSculptor';
 import { gameAudio } from '../engine/audioEngine';
 import { NpcNavigationSystem } from '../engine/npcNavigation';
 import { resolveWorldStructureAsset } from '../engine/worldAssetResolver';
+import { inferAssetIntelligence, selectAssetAnimationClip } from '../engine/assetIntelligence';
 
 interface ProjectedLabel {
   id: string;
@@ -297,6 +298,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     const propEntries = new Map<string, THREE.Group>();
     const csgEntries = new Map<string, THREE.Group>();
     const glbEntries = new Map<string, THREE.Group>();
+    const glbMixers = new Map<string, THREE.AnimationMixer>();
     const raycastTargets: THREE.Object3D[] = [];
 
     // Game runtime state
@@ -789,6 +791,9 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         if (structureAssetIds.has(id) || !items.some((item) => item.id === id)) {
           glbGroup.remove(entry);
           glbEntries.delete(id);
+          const mixer = glbMixers.get(id);
+          mixer?.stopAllAction();
+          glbMixers.delete(id);
         }
       }
       for (const item of items) {
@@ -799,6 +804,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
         loader.load(item.url, (gltf) => {
           const model = gltf.scene;
+          const intelligence = inferAssetIntelligence(item.name, item.source?.category || '', item.source?.tags || []);
           model.traverse((child) => {
             if ((child as THREE.Mesh).isMesh) {
               child.castShadow = !isSoftwareGl;
@@ -814,9 +820,35 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           model.updateMatrixWorld(true);
           const groundedBox = new THREE.Box3().setFromObject(model);
           model.position.y -= groundedBox.min.y;
+          const localBounds = new THREE.Box3().setFromObject(model);
+          const colliderCenter = localBounds.getCenter(new THREE.Vector3());
+          const colliderSize = localBounds.getSize(new THREE.Vector3());
+          const runtimeDescriptor = {
+            kind: intelligence.kind,
+            behaviours: intelligence.behaviours,
+            physics: intelligence.physics,
+            animationPreference: intelligence.animationPreference,
+            interaction: intelligence.interaction,
+            colliderBounds: {
+              center: [colliderCenter.x, colliderCenter.y, colliderCenter.z],
+              halfExtents: [Math.max(0.05, colliderSize.x / 2), Math.max(0.05, colliderSize.y / 2), Math.max(0.05, colliderSize.z / 2)],
+            },
+          };
+          model.userData.ominiAssetIntelligence = runtimeDescriptor;
+          model.traverse((child) => { if (child !== model) child.userData.ominiAssetIntelligence = runtimeDescriptor; });
+          if (gltf.animations.length) {
+            const clipName = selectAssetAnimationClip(gltf.animations.map((clip) => clip.name), intelligence.animationPreference);
+            const clip = gltf.animations.find((candidate) => candidate.name === clipName);
+            if (clip) {
+              const mixer = new THREE.AnimationMixer(model);
+              mixer.clipAction(clip).play();
+              glbMixers.set(item.id, mixer);
+            }
+          }
 
           const gy = groundHeightAt(item.position[0], item.position[2], worldRef.current.terrainAmplitude, worldRef.current.terrainFrequency);
           placeholder.position.set(item.position[0], gy, item.position[2]);
+          placeholder.userData.ominiAssetIntelligence = runtimeDescriptor;
           placeholder.add(model);
           addContactShadow(glbGroup, 1.8, item.position[0], gy, item.position[2]);
         });
@@ -954,6 +986,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       if (disposed) return;
       const dt = Math.min(clock.getDelta(), 0.08);
       const elapsed = clock.elapsedTime;
+
+      for (const mixer of glbMixers.values()) mixer.update(dt);
 
       for (let i = 0; i < animatedParts.length; i++) {
         const a = animatedParts[i];
@@ -1195,6 +1229,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       clearGroup(worldGroup);
       clearGroup(propsGroup);
       clearGroup(csgGroup);
+      for (const mixer of glbMixers.values()) mixer.stopAllAction();
+      glbMixers.clear();
       clearGroup(glbGroup);
       clearGroup(playersGroup);
       clearGroup(gameGroup);
