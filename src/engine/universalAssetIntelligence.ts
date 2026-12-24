@@ -30,7 +30,7 @@ interface CapabilityRule {
 }
 
 const RULES: CapabilityRule[] = [
-  { id: 'physics.collider', patterns: [/\b(collision|collider|solid|obstacle|wall|building|rock|prop|vehicle|character|animal)\b/i] },
+  { id: 'physics.collider', patterns: [], requires: e => (e.meshCount || 0) > 0 && (e.vertexCount || 0) > 0, structuralWeight: 0.9 },
   { id: 'physics.dynamic', patterns: [/\b(movable|dynamic|loose|pushable|falling|debris|crate|barrel|ball)\b/i] },
   { id: 'interaction.inspect', patterns: [/\b(prop|object|asset|furniture|machine|terminal|sign|chest)\b/i] },
   { id: 'interaction.open', patterns: [/\b(door|gate|hatch|lid|drawer|window)\b/i] },
