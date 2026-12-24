@@ -1141,7 +1141,11 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           const bodyPosition = physicsWorld.getAssetPosition(id);
           if (!bodyPosition) continue;
           const center = queued.descriptor.colliderBounds.center;
-          visual.position.set(bodyPosition[0] - center[0], bodyPosition[1] - center[1], bodyPosition[2] - center[2]);
+          const cos = Math.cos(queued.rotationY);
+          const sin = Math.sin(queued.rotationY);
+          const offsetX = center[0] * cos + center[2] * sin;
+          const offsetZ = -center[0] * sin + center[2] * cos;
+          visual.position.set(bodyPosition[0] - offsetX, bodyPosition[1] - center[1], bodyPosition[2] - offsetZ);
         }
       }
 
