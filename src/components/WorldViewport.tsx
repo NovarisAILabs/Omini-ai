@@ -32,6 +32,7 @@ import { NpcNavigationSystem } from '../engine/npcNavigation';
 import { resolveWorldStructureAsset } from '../engine/worldAssetResolver';
 import { inferAssetIntelligence, selectAssetAnimationClip } from '../engine/assetIntelligence';
 import { inspectImportedAsset, understandImportedAsset } from '../engine/universalAssetIntelligence';
+import { buildUniversalAssetRuntimePlan } from '../engine/universalAssetRuntime';
 import { ImportedAssetPhysicsWorld } from '../engine/importedAssetPhysics';
 
 interface ProjectedLabel {
@@ -728,15 +729,17 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
               gltf.animations.map((clip) => clip.name),
             );
             const understanding = understandImportedAsset(evidence);
+            const runtimePlan = buildUniversalAssetRuntimePlan(understanding);
             const intelligence = understanding.intelligence;
             const runtimeDescriptor = {
               kind: intelligence.kind,
               behaviours: intelligence.behaviours,
               capabilities: understanding.capabilities,
+              adapters: runtimePlan.adapters,
               confidence: understanding.confidence,
-              warnings: understanding.warnings,
+              warnings: runtimePlan.warnings,
               evidence: understanding.evidence,
-              physics: intelligence.physics,
+              physics: runtimePlan.physics,
               animationPreference: intelligence.animationPreference,
               interaction: intelligence.interaction,
               colliderBounds: {
