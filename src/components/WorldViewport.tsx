@@ -31,6 +31,7 @@ import { gameAudio } from '../engine/audioEngine';
 import { NpcNavigationSystem } from '../engine/npcNavigation';
 import { resolveWorldStructureAsset } from '../engine/worldAssetResolver';
 import { inferAssetIntelligence, selectAssetAnimationClip } from '../engine/assetIntelligence';
+import { inspectImportedAsset, understandImportedAsset } from '../engine/universalAssetIntelligence';
 import { ImportedAssetPhysicsWorld } from '../engine/importedAssetPhysics';
 
 interface ProjectedLabel {
@@ -720,10 +721,21 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
             const importedBounds = new THREE.Box3().setFromObject(model);
             const importedCenter = importedBounds.getCenter(new THREE.Vector3());
             const importedSize = importedBounds.getSize(new THREE.Vector3());
-            const intelligence = inferAssetIntelligence(selectedAsset.name, selectedAsset.source?.category || '', selectedAsset.source?.tags || []);
+            const evidence = inspectImportedAsset(
+              model,
+              selectedAsset.name,
+              { category: selectedAsset.source?.category || '', tags: selectedAsset.source?.tags || [] },
+              gltf.animations.map((clip) => clip.name),
+            );
+            const understanding = understandImportedAsset(evidence);
+            const intelligence = understanding.intelligence;
             const runtimeDescriptor = {
               kind: intelligence.kind,
               behaviours: intelligence.behaviours,
+              capabilities: understanding.capabilities,
+              confidence: understanding.confidence,
+              warnings: understanding.warnings,
+              evidence: understanding.evidence,
               physics: intelligence.physics,
               animationPreference: intelligence.animationPreference,
               interaction: intelligence.interaction,
