@@ -531,6 +531,15 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     };
 
     const rebuildWorld = (spec: WorldSpec) => {
+      for (const id of [...physicsAssetQueue.keys()]) {
+        if (!id.startsWith('structure:')) continue;
+        physicsWorld?.removeAsset(id);
+        physicsAssetQueue.delete(id);
+        physicsVisualEntries.delete(id);
+        const mixer = glbMixers.get(id);
+        mixer?.stopAllAction();
+        glbMixers.delete(id);
+      }
       clearGroup(worldGroup);
       animatedParts = [];
       npcNavigation.clear();
