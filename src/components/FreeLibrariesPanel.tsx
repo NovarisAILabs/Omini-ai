@@ -153,8 +153,34 @@ export const FreeLibrariesPanel: React.FC<FreeLibrariesPanelProps> = ({
         const errorData = await downloadResponse.json().catch(() => ({}));
         throw new Error(errorData.error || 'Model download failed.');
       }
-      const blob = await downloadResponse.blob();
+      let blob = await downloadResponse.blob();
       if (!blob.size || blob.size > 250 * 1024 * 1024) throw new Error('Downloaded model is empty or exceeds the 250 MB import limit.');
+      let processingNote = '';
+      try {
+        const providersResponse = await fetch('/api/assets/providers');
+        const providers = await providersResponse.json();
+        if (providersResponse.ok && providers.worldAssembly?.blenderWorker === 'ready') {
+          const processedResponse = await fetch('/api/assets/process-glb', {
+            method: 'POST',
+            headers: { 'Content-Type': 'model/gltf-binary' },
+            body: blob,
+          });
+          if (processedResponse.ok && processedResponse.headers.get('X-Omini-Processed') === 'true') {
+            const processedBlob = await processedResponse.blob();
+            if (processedBlob.size > 0 && processedBlob.size <= 250 * 1024 * 1024) {
+              blob = processedBlob;
+              processingNote = ' Blender normalized and packaged the model.';
+            } else {
+              processingNote = ' The Blender output was invalid, so the original model was kept.';
+            }
+          } else {
+            const processError = await processedResponse.json().catch(() => ({}));
+            processingNote = ` Blender processing was unavailable (${processError.error || processedResponse.status}); original model kept.`;
+          }
+        }
+      } catch {
+        processingNote = ' Blender processing could not be reached; original model kept.';
+      }
       const file = new File([blob], `${item.id}.glb`, { type: 'model/gltf-binary' });
       const source: ImportedAssetSource = {
         providerId: 'polyhaven',
@@ -167,7 +193,7 @@ export const FreeLibrariesPanel: React.FC<FreeLibrariesPanelProps> = ({
         tags: details.asset.metadata?.tags || item.tags,
       };
       onImportGlbFile(file, source);
-      setFeedback(`Imported "${item.name}" from Poly Haven into the 3D scene.`);
+      setFeedback(`Imported "${item.name}" from Poly Haven into the 3D scene.${processingNote}`);
     } catch (err) {
       setPhModelError(err instanceof Error ? err.message : 'Could not import this Poly Haven model.');
     } finally {
