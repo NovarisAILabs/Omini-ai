@@ -10,7 +10,7 @@ The importer also measures model bounds and stores collider center/half-extents 
 
 ## Important implementation boundary
 
-The current viewport attaches physics/collider descriptors and measured bounds to the imported model. It does **not yet create live Rapier rigid bodies or guarantee runtime collision response for imported GLBs**. Those descriptors are the input contract for the next shared world-physics integration. Likewise, wheel controllers, door hinges, wind deformation and autonomous animal behaviours are identified as behaviour requirements but are not yet fully simulated. No missing rig, wheel or animation is fabricated.
+The viewport now creates live Rapier rigid bodies and box-proxy colliders from the measured imported-model bounds. Fixed and kinematic bodies provide environment collision; dynamic bodies are stepped continuously and their transforms are synchronized back to the rendered model. The player character controller uses these colliders to slide and stop against imported objects. Complex meshes intentionally use measured box proxies for predictable performance; full triangle-mesh collision, terrain-conforming collision, wheel controllers, door hinges, wind deformation and autonomous animal behaviours remain future work. No missing rig, wheel or animation is fabricated.
 
 ## Design rule
 
