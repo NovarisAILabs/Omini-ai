@@ -12,7 +12,8 @@
     "lint": "tsc --noEmit",
     "test": "node --import tsx --test src/brain/projectValidation.test.ts src/brain/htmlPreview.test.ts src/engine/assetProviders.test.ts src/engine/assetImport.test.ts src/engine/worldAssetResolver.test.ts src/engine/assetIntelligence.test.ts src/engine/importedAssetPhysics.test.ts",
     "test:physics": "node --import tsx --test src/engine/importedAssetPhysics.test.ts",
-    "test:world-physics": "node --import tsx --test src/engine/importedAssetPhysics.test.ts src/engine/assetIntelligence.test.ts"
+    "test:world-physics": "node --import tsx --test src/engine/importedAssetPhysics.test.ts src/engine/assetIntelligence.test.ts",
+    "test:asset-runtime": "node --import tsx --test src/engine/importedAssetPhysics.test.ts src/engine/assetIntelligence.test.ts src/engine/worldAssetResolver.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
