@@ -34,5 +34,5 @@ test('animation adapter starts a supported clip and updates its mixer', () => {
   adapter.initialize?.({ assetId: 'animated-1', object });
   adapter.update?.({ assetId: 'animated-1', object, deltaSeconds: 0.016 });
   adapter.dispose?.({ assetId: 'animated-1', object });
-  assert.equal(object.animations, undefined);
+  assert.equal(object.userData.ominiAnimationClips.length, 1);
 });
