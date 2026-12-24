@@ -1160,6 +1160,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           const offsetX = center[0] * cos + center[2] * sin;
           const offsetZ = -center[0] * sin + center[2] * cos;
           visual.position.set(bodyPosition[0] - offsetX, bodyPosition[1] - center[1], bodyPosition[2] - offsetZ);
+          const bodyRotation = physicsWorld.getAssetRotation(id);
+          if (bodyRotation) visual.quaternion.set(...bodyRotation);
         }
       }
 
