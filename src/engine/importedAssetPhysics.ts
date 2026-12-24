@@ -92,7 +92,7 @@ export class ImportedAssetPhysicsWorld {
 
   setCharacterPosition(position: [number, number, number]): void {
     if (this.disposed) return;
-    this.characterBody.setTranslation({ x: position[0], y: position[1] - 1.2, z: position[2] }, true);
+    this.characterBody.setTranslation({ x: position[0], y: position[1] - 1.9, z: position[2] }, true);
   }
 
   moveCharacter(position: [number, number, number], delta: [number, number, number]): PhysicsCharacterMove {
@@ -106,7 +106,7 @@ export class ImportedAssetPhysicsWorld {
     this.world.step();
     const actual = this.characterBody.translation();
     return {
-      position: [actual.x, actual.y + 1.2, actual.z],
+      position: [actual.x, actual.y + 1.9, actual.z],
       grounded: this.characterController.computedGrounded(),
     };
   }
