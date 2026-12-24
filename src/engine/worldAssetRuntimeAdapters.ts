@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { AssetRuntimeAdapter, AssetRuntimeContext } from './assetRuntimeValidation';
-import type { ImportedPhysicsDescriptor, ImportedAssetPhysicsWorld } from './importedAssetPhysics';
+import type { AssetRuntimeAdapter } from './assetRuntimeValidation';
+import type { ImportedPhysicsDescriptor } from './importedAssetPhysics';
 import type { NpcNavigationSystem } from './npcNavigation';
 import { selectAssetAnimationClip } from './assetIntelligence';
 
@@ -73,8 +73,6 @@ export function createWorldAssetRuntimeAdapters(services: WorldAssetAdapterServi
         if (!position) return;
         object.position.x = position[0];
         object.position.z = position[2];
-        const direction = services.navigation.getHeading?.(assetId);
-        if (direction !== undefined && Number.isFinite(direction)) object.rotation.y = direction;
       },
       dispose: ({ assetId }) => services.navigation.remove(assetId),
     },
