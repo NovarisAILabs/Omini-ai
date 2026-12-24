@@ -303,6 +303,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     let physicsWorld: ImportedAssetPhysicsWorld | null = null;
     let physicsDisposed = false;
     const physicsAssetQueue = new Map<string, { position: [number, number, number]; rotationY: number; descriptor: any }>();
+    const physicsVisualEntries = new Map<string, THREE.Object3D>();
     const syncPhysicsAsset = (id: string, position: [number, number, number], rotationY: number, descriptor: any) => {
       physicsAssetQueue.set(id, { position, rotationY, descriptor });
       physicsWorld?.syncAsset(id, position, rotationY, descriptor);
@@ -733,6 +734,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
             }
             const importedGroup = new THREE.Group();
             importedGroup.userData.ominiAssetIntelligence = runtimeDescriptor;
+            physicsVisualEntries.set(`structure:${s.id}`, importedGroup);
             importedGroup.position.set(s.position[0], y, s.position[2]);
             importedGroup.rotation.y = s.rotationY;
             importedGroup.scale.setScalar(s.scale);
@@ -827,6 +829,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           glbGroup.remove(entry);
           physicsWorld?.removeAsset(id);
           physicsAssetQueue.delete(id);
+          physicsVisualEntries.delete(id);
           glbEntries.delete(id);
           const mixer = glbMixers.get(id);
           mixer?.stopAllAction();
@@ -837,6 +840,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         if (structureAssetIds.has(item.id) || glbEntries.has(item.id)) continue;
         const placeholder = new THREE.Group();
         glbEntries.set(item.id, placeholder);
+        physicsVisualEntries.set(item.id, placeholder);
         glbGroup.add(placeholder);
 
         loader.load(item.url, (gltf) => {
@@ -1128,13 +1132,13 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
       if (physicsWorld) {
         if (!physicsSteppedThisFrame) physicsWorld.step(dt);
-        for (const [id, placeholder] of glbEntries) {
-          const descriptor = placeholder.userData.ominiAssetIntelligence;
-          if (descriptor?.physics?.body !== 'dynamic') continue;
+        for (const [id, visual] of physicsVisualEntries) {
+          const queued = physicsAssetQueue.get(id);
+          if (queued?.descriptor?.physics?.body !== 'dynamic') continue;
           const bodyPosition = physicsWorld.getAssetPosition(id);
           if (!bodyPosition) continue;
-          const center = descriptor.colliderBounds.center;
-          placeholder.position.set(bodyPosition[0] - center[0], bodyPosition[1] - center[1], bodyPosition[2] - center[2]);
+          const center = queued.descriptor.colliderBounds.center;
+          visual.position.set(bodyPosition[0] - center[0], bodyPosition[1] - center[1], bodyPosition[2] - center[2]);
         }
       }
 
