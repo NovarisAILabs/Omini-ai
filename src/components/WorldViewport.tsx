@@ -446,6 +446,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       gameStats.status = active ? 'playing' : 'idle';
 
       if (active) {
+        physicsWorld?.setCharacterPosition([camera.position.x, camera.position.y, camera.position.z]);
         const spec = worldRef.current;
         const spawnPositions: [number, number][] = [
           [-8, -10], [8, -10], [0, -18], [-15, 2], [14, 0], [0, 8],
