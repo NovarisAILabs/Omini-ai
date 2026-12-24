@@ -302,6 +302,11 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     const glbMixers = new Map<string, THREE.AnimationMixer>();
     let physicsWorld: ImportedAssetPhysicsWorld | null = null;
     let physicsDisposed = false;
+    const physicsAssetQueue = new Map<string, { position: [number, number, number]; rotationY: number; descriptor: any }>();
+    const syncPhysicsAsset = (id: string, position: [number, number, number], rotationY: number, descriptor: any) => {
+      physicsAssetQueue.set(id, { position, rotationY, descriptor });
+      physicsWorld?.syncAsset(id, position, rotationY, descriptor);
+    };
     const raycastTargets: THREE.Object3D[] = [];
 
     // Game runtime state
@@ -701,11 +706,38 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
             model.updateMatrixWorld(true);
             const groundedBounds = new THREE.Box3().setFromObject(model);
             model.position.y -= groundedBounds.min.y;
+            const importedBounds = new THREE.Box3().setFromObject(model);
+            const importedCenter = importedBounds.getCenter(new THREE.Vector3());
+            const importedSize = importedBounds.getSize(new THREE.Vector3());
+            const intelligence = inferAssetIntelligence(selectedAsset.name, selectedAsset.source?.category || '', selectedAsset.source?.tags || []);
+            const runtimeDescriptor = {
+              kind: intelligence.kind,
+              behaviours: intelligence.behaviours,
+              physics: intelligence.physics,
+              animationPreference: intelligence.animationPreference,
+              interaction: intelligence.interaction,
+              colliderBounds: {
+                center: [importedCenter.x, importedCenter.y, importedCenter.z],
+                halfExtents: [Math.max(0.05, importedSize.x / 2), Math.max(0.05, importedSize.y / 2), Math.max(0.05, importedSize.z / 2)],
+              },
+            };
+            model.userData.ominiAssetIntelligence = runtimeDescriptor;
+            if (gltf.animations.length) {
+              const clipName = selectAssetAnimationClip(gltf.animations.map((clip) => clip.name), intelligence.animationPreference);
+              const clip = gltf.animations.find((clip) => clip.name === clipName);
+              if (clip) {
+                const mixer = new THREE.AnimationMixer(model);
+                mixer.clipAction(clip).play();
+                glbMixers.set(`structure:${s.id}`, mixer);
+              }
+            }
             const importedGroup = new THREE.Group();
+            importedGroup.userData.ominiAssetIntelligence = runtimeDescriptor;
             importedGroup.position.set(s.position[0], y, s.position[2]);
             importedGroup.rotation.y = s.rotationY;
             importedGroup.scale.setScalar(s.scale);
             importedGroup.add(model);
+            syncPhysicsAsset(`structure:${s.id}`, [s.position[0], y, s.position[2]], s.rotationY, runtimeDescriptor);
             worldGroup.remove(built.group);
             worldGroup.add(importedGroup);
           }, undefined, (error) => {
@@ -794,6 +826,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         if (structureAssetIds.has(id) || !items.some((item) => item.id === id)) {
           glbGroup.remove(entry);
           physicsWorld?.removeAsset(id);
+          physicsAssetQueue.delete(id);
           glbEntries.delete(id);
           const mixer = glbMixers.get(id);
           mixer?.stopAllAction();
@@ -854,7 +887,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           placeholder.position.set(item.position[0], gy, item.position[2]);
           placeholder.userData.ominiAssetIntelligence = runtimeDescriptor;
           placeholder.add(model);
-          physicsWorld?.syncAsset(item.id, [item.position[0], gy, item.position[2]], 0, runtimeDescriptor);
+          syncPhysicsAsset(item.id, [item.position[0], gy, item.position[2]], 0, runtimeDescriptor);
           addContactShadow(glbGroup, 1.8, item.position[0], gy, item.position[2]);
         });
       }
@@ -973,13 +1006,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       if (physicsDisposed) { runtime.dispose(); return; }
       physicsWorld = runtime;
       runtime.setCharacterPosition([camera.position.x, camera.position.y, camera.position.z]);
-      for (const [id, placeholder] of glbEntries) {
-        const descriptor = placeholder.userData.ominiAssetIntelligence;
-        if (!descriptor) continue;
-        const item = importedGlbsRef.current.find((asset) => asset.id === id);
-        if (!item) continue;
-        const gy = groundHeightAt(item.position[0], item.position[2], worldRef.current.terrainAmplitude, worldRef.current.terrainFrequency);
-        runtime.syncAsset(id, [item.position[0], gy, item.position[2]], 0, descriptor);
+      for (const [id, queued] of physicsAssetQueue) {
+        runtime.syncAsset(id, queued.position, queued.rotationY, queued.descriptor);
       }
     }).catch((error) => console.warn('[Omini physics] Runtime unavailable; visual scene remains active.', error));
     let frameId = 0;
