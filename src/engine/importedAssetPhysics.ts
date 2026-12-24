@@ -107,9 +107,9 @@ export class ImportedAssetPhysicsWorld {
     if (this.disposed) return { position, grounded: position[1] <= 0.05, verticalVelocity: 0 };
     this.world.timestep = Math.min(Math.max(dt, 1 / 120), 1 / 20);
     if (externalVerticalVelocity !== undefined) this.verticalVelocity = externalVerticalVelocity;
-    else this.verticalVelocity -= 9.81 * dt;
+    this.verticalVelocity -= 9.81 * dt;
     const current = this.characterBody.translation();
-    const desired = { x: delta[0], y: delta[1] + (externalVerticalVelocity === undefined ? this.verticalVelocity * dt : 0), z: delta[2] };
+    const desired = { x: delta[0], y: delta[1] + this.verticalVelocity * dt, z: delta[2] };
     this.characterController.computeColliderMovement(this.characterCollider, desired);
     const movement = this.characterController.computedMovement();
     const next = { x: current.x + movement.x, y: current.y + movement.y, z: current.z + movement.z };
