@@ -108,6 +108,7 @@ export class ImportedAssetPhysicsWorld {
   setCharacterPosition(position: [number, number, number]): void {
     if (this.disposed) return;
     this.characterBody.setTranslation({ x: position[0], y: position[1] - 1.9, z: position[2] }, true);
+    this.verticalVelocity = 0;
   }
 
   moveCharacter(position: [number, number, number], delta: [number, number, number], dt = 1 / 60, externalVerticalVelocity?: number): PhysicsCharacterMove {
