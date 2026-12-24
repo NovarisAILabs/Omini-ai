@@ -10,11 +10,11 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "node --import tsx --test src/brain/projectValidation.test.ts src/brain/htmlPreview.test.ts src/engine/assetProviders.test.ts src/engine/assetImport.test.ts src/engine/worldAssetResolver.test.ts src/engine/assetIntelligence.test.ts src/engine/importedAssetPhysics.test.ts src/engine/universalAssetIntelligence.test.ts src/engine/universalAssetRuntime.test.ts src/engine/assetRuntimeValidation.test.ts",
+    "test": "node --import tsx --test src/brain/projectValidation.test.ts src/brain/htmlPreview.test.ts src/engine/assetProviders.test.ts src/engine/assetImport.test.ts src/engine/worldAssetResolver.test.ts src/engine/assetIntelligence.test.ts src/engine/importedAssetPhysics.test.ts src/engine/universalAssetIntelligence.test.ts src/engine/universalAssetRuntime.test.ts src/engine/assetRuntimeValidation.test.ts src/engine/universalAssetPipeline.test.ts",
     "test:physics": "node --import tsx --test src/engine/importedAssetPhysics.test.ts",
     "test:world-physics": "node --import tsx --test src/engine/importedAssetPhysics.test.ts src/engine/assetIntelligence.test.ts",
-    "test:asset-runtime": "node --import tsx --test src/engine/importedAssetPhysics.test.ts src/engine/assetIntelligence.test.ts src/engine/worldAssetResolver.test.ts src/engine/universalAssetIntelligence.test.ts src/engine/universalAssetRuntime.test.ts src/engine/assetRuntimeValidation.test.ts",
-    "test:asset-physics-suite": "node --import tsx --test src/engine/importedAssetPhysics.test.ts src/engine/assetIntelligence.test.ts src/engine/worldAssetResolver.test.ts",
+    "test:asset-runtime": "node --import tsx --test src/engine/importedAssetPhysics.test.ts src/engine/assetIntelligence.test.ts src/engine/worldAssetResolver.test.ts src/engine/universalAssetIntelligence.test.ts src/engine/universalAssetRuntime.test.ts src/engine/assetRuntimeValidation.test.ts src/engine/universalAssetPipeline.test.ts",
+    "test:asset-physics-suite": "node --import tsx --test src/engine/importedAssetPhysics.test.ts src/engine/assetIntelligence.test.ts src/engine/worldAssetResolver.test.ts src/engine/universalAssetIntelligence.test.ts src/engine/universalAssetRuntime.test.ts src/engine/assetRuntimeValidation.test.ts src/engine/universalAssetPipeline.test.ts",
     "test:asset-intelligence": "node --import tsx --test src/engine/assetIntelligence.test.ts src/engine/universalAssetIntelligence.test.ts src/engine/universalAssetRuntime.test.ts"
   },
   "dependencies": {
