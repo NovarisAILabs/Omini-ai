@@ -98,6 +98,30 @@ export class ImportedAssetPhysicsWorld {
     this.world.step();
   }
 
+
+  /** Arcade vehicle forces for verified wheel-bearing imported assets. */
+  applyVehicleInput(id: string, throttle: number, steering: number, dt: number): boolean {
+    const entry = this.entries.get(id);
+    if (!entry || this.disposed || entry.body.bodyType() !== RAPIER.RigidBodyType.Dynamic) return false;
+    const step = Math.min(0.05, Math.max(0, Number.isFinite(dt) ? dt : 0));
+    const drive = Math.max(-1, Math.min(1, Number.isFinite(throttle) ? throttle : 0));
+    const turn = Math.max(-1, Math.min(1, Number.isFinite(steering) ? steering : 0));
+    const rotation = entry.body.rotation();
+    const forwardX = -2 * rotation.y * rotation.w;
+    const forwardZ = -(1 - 2 * rotation.y * rotation.y);
+    const speed = Math.hypot(entry.body.linvel().x, entry.body.linvel().z);
+    const traction = Math.max(0.25, 1 - speed / 42);
+    entry.body.applyImpulse({ x: forwardX * drive * 520 * step * traction, y: 0, z: forwardZ * drive * 520 * step * traction }, true);
+    entry.body.applyTorqueImpulse({ x: 0, y: turn * 260 * step * Math.max(0.2, Math.min(1, speed / 5)), z: 0 }, true);
+    const velocity = entry.body.linvel();
+    const horizontalSpeed = Math.hypot(velocity.x, velocity.z);
+    if (horizontalSpeed > 42) {
+      const scale = 42 / horizontalSpeed;
+      entry.body.setLinvel({ x: velocity.x * scale, y: velocity.y, z: velocity.z * scale }, true);
+    }
+    return true;
+  }
+
   removeAsset(id: string): void {
     const entry = this.entries.get(id);
     if (!entry || this.disposed) return;
