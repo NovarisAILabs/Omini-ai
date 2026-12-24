@@ -146,6 +146,13 @@ export class ImportedAssetPhysicsWorld {
     return [p.x, p.y, p.z];
   }
 
+  getAssetRotation(id: string): [number, number, number, number] | null {
+    const entry = this.entries.get(id);
+    if (!entry || this.disposed) return null;
+    const q = entry.body.rotation();
+    return [q.x, q.y, q.z, q.w];
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
