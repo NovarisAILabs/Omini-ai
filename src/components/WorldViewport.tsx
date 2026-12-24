@@ -323,6 +323,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         physicsVisualEntries.delete(id);
       },
       navigation: npcNavigation,
+      applyVehicleInput: (id, throttle, steering, deltaSeconds) =>
+        physicsWorld?.applyVehicleInput(id, throttle, steering, deltaSeconds) ?? false,
     })) assetRuntimeRegistry.register(adapter);
     const disposeAssetRuntime = (id: string) => {
       assetRuntimeSessions.get(id)?.dispose();
