@@ -89,29 +89,6 @@ export function createWorldAssetRuntimeAdapters(services: WorldAssetAdapterServi
       },
     },
     {
-      id: 'vehicle-control',
-      initialize: ({ object }) => {
-        // Preserve verified wheel-node evidence for a future vehicle controller;
-        // do not pretend wheel physics exists until a controller is registered.
-        object.userData.ominiVehicleEvidence = {
-          wheelNodes: [] as string[],
-          controller: 'not-installed',
-        };
-        object.traverse(node => {
-          if (/wheel|tire|tyre/i.test(node.name)) object.userData.ominiVehicleEvidence.wheelNodes.push(node.name);
-        });
-      },
-    },
-    {
-      id: 'hinge-interaction',
-      initialize: ({ object }) => {
-        object.userData.ominiHingeEvidence = {
-          candidate: true,
-          controller: 'not-installed',
-        };
-      },
-    },
-    {
       id: 'foliage-motion',
       initialize: ({ object }) => {
         object.userData.ominiFoliageMotion = { enabled: true, amplitude: 0.025, frequency: 0.8 };
