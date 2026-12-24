@@ -41,7 +41,10 @@ export class ImportedAssetPhysicsWorld {
     this.characterBody = world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(14, 9.3, 22),
     );
-    this.characterCollider = world.createCollider(RAPIER.ColliderDesc.capsule(0.85, 0.35), this.characterBody);
+    this.characterCollider = world.createCollider(
+      RAPIER.ColliderDesc.capsule(0.85, 0.35).setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL),
+      this.characterBody,
+    );
     this.characterController = world.createCharacterController(0.04);
     this.characterController.setUp({ x: 0, y: 1, z: 0 });
     this.characterController.setSlideEnabled(true);
@@ -77,10 +80,13 @@ export class ImportedAssetPhysicsWorld {
     const body = this.world.createRigidBody(bodyDesc);
     const collider = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
       .setFriction(physics.friction)
-      .setRestitution(physics.restitution);
+      .setRestitution(physics.restitution)
+      .setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL);
     this.world.createCollider(collider, body);
     if (physics.mass > 0 && physics.body === 'dynamic') body.setAdditionalMass(physics.mass, true);
     this.entries.set(id, { body, initial: position });
+    // Refresh Rapier's broadphase so the character controller sees newly imported colliders immediately.
+    this.world.step();
   }
 
   removeAsset(id: string): void {
