@@ -47,3 +47,12 @@ The world viewport now registers concrete adapters for imported structures and i
 Vehicle wheel control and door hinge simulation remain unavailable adapters. Their evidence is retained, but the registry does not claim those controllers are operational. The validator reports those missing implementations when the asset has enough evidence to request them.
 
 Imported structure models and library models now share the same runtime session lifecycle: initialize, update, dispose. Physics and animation sessions are cleaned up when assets are removed or the viewport is disposed.
+
+
+## Vehicle and hinged-object runtime adapters
+
+Verified imported vehicle assets with named wheel nodes now receive an arcade driving adapter. Runtime input is supplied through `object.userData.ominiVehicleInput` as normalized `throttle` and `steering` values; the Rapier adapter applies bounded drive and yaw impulses to the dynamic body and animates wheel nodes. This is a lightweight rigid-body driving foundation, not a full suspension/wheel-contact vehicle simulation.
+
+Imported meshes named as door, gate, hatch, or leaf can receive a generic hinge adapter when the intelligence pass also confirms the required hinge-candidate evidence. The adapter creates a pivot from the mesh bounds, preserves the imported mesh transform, and responds to `object.userData.ominiInteraction.requestedOpen`. This provides open/close motion for simple single-leaf assets; multi-part doors, authored hinge axes, locks, and interactive UI controls still require richer asset metadata and interaction wiring.
+
+Both adapters are registered through the universal runtime registry and clean up their runtime state on asset disposal. Vehicle input is intentionally neutral by default, and no driving or door action is triggered automatically.
