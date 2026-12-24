@@ -30,7 +30,7 @@ import { buildCsgMesh } from '../engine/csgSculptor';
 import { gameAudio } from '../engine/audioEngine';
 import { NpcNavigationSystem } from '../engine/npcNavigation';
 import { resolveWorldStructureAsset } from '../engine/worldAssetResolver';
-import { inferAssetIntelligence, selectAssetAnimationClip } from '../engine/assetIntelligence';
+import { selectAssetAnimationClip } from '../engine/assetIntelligence';
 import { analyzeImportedAssetRuntime } from '../engine/universalAssetPipeline';
 import { ImportedAssetPhysicsWorld } from '../engine/importedAssetPhysics';
 import { AssetRuntimeAdapterRegistry, validateImportedAssetRuntime } from '../engine/assetRuntimeValidation';
@@ -302,7 +302,6 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     const propEntries = new Map<string, THREE.Group>();
     const csgEntries = new Map<string, THREE.Group>();
     const glbEntries = new Map<string, THREE.Group>();
-    const glbMixers = new Map<string, THREE.AnimationMixer>();
     let physicsWorld: ImportedAssetPhysicsWorld | null = null;
     let physicsDisposed = false;
     const physicsAssetQueue = new Map<string, { position: [number, number, number]; rotationY: number; descriptor: any }>();
@@ -552,15 +551,15 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     };
 
     const rebuildWorld = (spec: WorldSpec) => {
+      for (const id of [...assetRuntimeSessions.keys()]) {
+        if (id.startsWith('structure:')) disposeAssetRuntime(id);
+      }
       for (const id of [...physicsAssetQueue.keys()]) {
         if (!id.startsWith('structure:')) continue;
         disposeAssetRuntime(id);
         physicsWorld?.removeAsset(id);
         physicsAssetQueue.delete(id);
         physicsVisualEntries.delete(id);
-        const mixer = glbMixers.get(id);
-        mixer?.stopAllAction();
-        glbMixers.delete(id);
       }
       clearGroup(worldGroup);
       animatedParts = [];
@@ -761,7 +760,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
               adapters: runtimePlan.adapters,
               validation: runtimeValidation,
               confidence: understanding.confidence,
-              warnings: runtimePlan.warnings,
+              warnings: runtimeValidation.warnings,
               evidence: understanding.evidence,
               physics: runtimePlan.physics,
               animationPreference: intelligence.animationPreference,
@@ -776,7 +775,6 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
             const importedGroup = new THREE.Group();
             importedGroup.userData.ominiAssetIntelligence = runtimeDescriptor;
             importedGroup.userData.ominiAnimationClips = gltf.animations;
-            physicsVisualEntries.set(`structure:${s.id}`, importedGroup);
             importedGroup.position.set(s.position[0], y, s.position[2]);
             importedGroup.rotation.y = s.rotationY;
             importedGroup.scale.setScalar(s.scale);
@@ -876,9 +874,6 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           physicsAssetQueue.delete(id);
           physicsVisualEntries.delete(id);
           glbEntries.delete(id);
-          const mixer = glbMixers.get(id);
-          mixer?.stopAllAction();
-          glbMixers.delete(id);
         }
       }
       for (const item of items) {
@@ -1391,8 +1386,6 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       clearGroup(worldGroup);
       clearGroup(propsGroup);
       clearGroup(csgGroup);
-      for (const mixer of glbMixers.values()) mixer.stopAllAction();
-      glbMixers.clear();
       clearGroup(glbGroup);
       clearGroup(playersGroup);
       clearGroup(gameGroup);
