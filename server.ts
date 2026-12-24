@@ -23,7 +23,7 @@ const execFileAsync = promisify(execFile);
 const BLENDER_WORKER_ENABLED = process.env.OMINI_BLENDER_ENABLED === 'true'
   && Boolean(process.env.OMINI_BLENDER_BIN?.trim());
 const BLENDER_WORKER_PYTHON = process.env.OMINI_BLENDER_PYTHON?.trim() || 'python3';
-const BLENDER_WORKER_SCRIPT = path.join(__dirname, 'blender-worker', 'process_glb.py');
+const BLENDER_WORKER_SCRIPT = path.join(process.cwd(), 'blender-worker', 'process_glb.py');
 let blenderJobActive = false;
 const blenderRequestTimes = new Map<string, number>();
 const app = express();
