@@ -1096,12 +1096,14 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         if (physicsWorld && (cameraModeRef.current === 'walk' || gameStats.active)) {
           const result = physicsWorld.moveCharacter(
             [camera.position.x, camera.position.y, camera.position.z],
-            [_vec3.x, gameStats.active && !gameStats.grounded ? gameStats.jumpVel * dt : 0, _vec3.z],
+            [_vec3.x, 0, _vec3.z],
+            dt,
+            gameStats.active ? gameStats.jumpVel : undefined,
           );
           physicsSteppedThisFrame = true;
           camera.position.set(...result.position);
           gameStats.grounded = result.grounded;
-          if (result.grounded && gameStats.jumpVel < 0) gameStats.jumpVel = 0;
+          gameStats.jumpVel = result.verticalVelocity;
           controls.target.add(camera.position.clone().sub(previousCameraPosition));
         } else {
           camera.position.add(_vec3);
@@ -1140,6 +1142,21 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           const center = queued.descriptor.colliderBounds.center;
           visual.position.set(bodyPosition[0] - center[0], bodyPosition[1] - center[1], bodyPosition[2] - center[2]);
         }
+      }
+
+      if (physicsWorld && !physicsSteppedThisFrame && (cameraModeRef.current === 'walk' || gameStats.active)) {
+        const previousCameraPosition = camera.position.clone();
+        const result = physicsWorld.moveCharacter(
+          [camera.position.x, camera.position.y, camera.position.z],
+          [0, 0, 0],
+          dt,
+          gameStats.active ? gameStats.jumpVel : undefined,
+        );
+        physicsSteppedThisFrame = true;
+        camera.position.set(...result.position);
+        controls.target.add(camera.position.clone().sub(previousCameraPosition));
+        gameStats.grounded = result.grounded;
+        gameStats.jumpVel = result.verticalVelocity;
       }
 
       // Active 3D Game Mode Physics & Collisions
