@@ -31,9 +31,7 @@ import { gameAudio } from '../engine/audioEngine';
 import { NpcNavigationSystem } from '../engine/npcNavigation';
 import { resolveWorldStructureAsset } from '../engine/worldAssetResolver';
 import { inferAssetIntelligence, selectAssetAnimationClip } from '../engine/assetIntelligence';
-import { inspectImportedAsset, understandImportedAsset } from '../engine/universalAssetIntelligence';
-import { buildUniversalAssetRuntimePlan } from '../engine/universalAssetRuntime';
-import { validateImportedAssetRuntime } from '../engine/assetRuntimeValidation';
+import { analyzeImportedAssetRuntime } from '../engine/universalAssetPipeline';
 import { ImportedAssetPhysicsWorld } from '../engine/importedAssetPhysics';
 
 interface ProjectedLabel {
@@ -723,15 +721,13 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
             const importedBounds = new THREE.Box3().setFromObject(model);
             const importedCenter = importedBounds.getCenter(new THREE.Vector3());
             const importedSize = importedBounds.getSize(new THREE.Vector3());
-            const evidence = inspectImportedAsset(
+            const assetRuntime = analyzeImportedAssetRuntime(
               model,
               selectedAsset.name,
               { category: selectedAsset.source?.category || '', tags: selectedAsset.source?.tags || [] },
               gltf.animations.map((clip) => clip.name),
             );
-            const understanding = understandImportedAsset(evidence);
-            const runtimePlan = buildUniversalAssetRuntimePlan(understanding);
-            const runtimeValidation = validateImportedAssetRuntime(runtimePlan);
+            const { evidence, understanding, plan: runtimePlan, validation: runtimeValidation } = assetRuntime;
             const intelligence = understanding.intelligence;
             const runtimeDescriptor = {
               kind: intelligence.kind,
