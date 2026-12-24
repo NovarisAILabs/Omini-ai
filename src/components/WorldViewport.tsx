@@ -719,8 +719,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
               animationPreference: intelligence.animationPreference,
               interaction: intelligence.interaction,
               colliderBounds: {
-                center: [importedCenter.x, importedCenter.y, importedCenter.z],
-                halfExtents: [Math.max(0.05, importedSize.x / 2), Math.max(0.05, importedSize.y / 2), Math.max(0.05, importedSize.z / 2)],
+                center: [importedCenter.x * s.scale, importedCenter.y * s.scale, importedCenter.z * s.scale],
+                halfExtents: [Math.max(0.05, importedSize.x * s.scale / 2), Math.max(0.05, importedSize.y * s.scale / 2), Math.max(0.05, importedSize.z * s.scale / 2)],
               },
             };
             model.userData.ominiAssetIntelligence = runtimeDescriptor;
