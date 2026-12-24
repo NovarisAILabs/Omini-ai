@@ -1,0 +1,129 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+
+export interface ImportedPhysicsDescriptor {
+  physics: {
+    body: 'fixed' | 'dynamic' | 'kinematic';
+    collider: 'box' | 'capsule' | 'sphere' | 'trimesh';
+    mass: number;
+    friction: number;
+    restitution: number;
+    gravityScale: number;
+  };
+  colliderBounds: {
+    center: [number, number, number];
+    halfExtents: [number, number, number];
+  };
+}
+
+export interface PhysicsCharacterMove {
+  position: [number, number, number];
+  grounded: boolean;
+}
+
+/**
+ * Runtime physics for imported GLB assets. Complex imported meshes currently use
+ * measured box proxies for predictable performance; this avoids expensive,
+ * unstable triangle-mesh colliders on moving bodies.
+ */
+export class ImportedAssetPhysicsWorld {
+  private readonly world: RAPIER.World;
+  private readonly entries = new Map<string, { body: RAPIER.RigidBody; initial: [number, number, number] }>();
+  private readonly characterBody: RAPIER.RigidBody;
+  private readonly characterCollider: RAPIER.Collider;
+  private readonly characterController: RAPIER.KinematicCharacterController;
+  private disposed = false;
+
+  private constructor(world: RAPIER.World) {
+    this.world = world;
+    const floor = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -0.18, 0));
+    world.createCollider(RAPIER.ColliderDesc.cuboid(100, 0.18, 100).setFriction(0.9), floor);
+
+    this.characterBody = world.createRigidBody(
+      RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(14, 3.1, 22),
+    );
+    this.characterCollider = world.createCollider(RAPIER.ColliderDesc.capsule(0.85, 0.35), this.characterBody);
+    this.characterController = world.createCharacterController(0.04);
+    this.characterController.setUp({ x: 0, y: 1, z: 0 });
+    this.characterController.setSlideEnabled(true);
+    this.characterController.setMaxSlopeClimbAngle(Math.PI / 4);
+    this.characterController.setMinSlopeSlideAngle(Math.PI / 3);
+    this.characterController.enableAutostep(0.35, 0.2, true);
+    this.characterController.enableSnapToGround(0.2);
+    this.characterController.setApplyImpulsesToDynamicBodies(true);
+  }
+
+  static async create(): Promise<ImportedAssetPhysicsWorld> {
+    await RAPIER.init();
+    return new ImportedAssetPhysicsWorld(new RAPIER.World({ x: 0, y: -9.81, z: 0 }));
+  }
+
+  syncAsset(id: string, position: [number, number, number], rotationY: number, descriptor: ImportedPhysicsDescriptor): void {
+    if (this.disposed) return;
+    this.removeAsset(id);
+    const { physics, colliderBounds } = descriptor;
+    const [hx, hy, hz] = colliderBounds.halfExtents.map((v) => Math.max(0.05, Math.min(100, v))) as [number, number, number];
+    const center = colliderBounds.center;
+    const bodyPosition: [number, number, number] = [
+      position[0] + center[0], position[1] + center[1] + hy, position[2] + center[2],
+    ];
+    const rotation = { x: 0, y: Math.sin(rotationY / 2), z: 0, w: Math.cos(rotationY / 2) };
+    const bodyDesc = physics.body === 'dynamic'
+      ? RAPIER.RigidBodyDesc.dynamic()
+      : physics.body === 'kinematic'
+        ? RAPIER.RigidBodyDesc.kinematicPositionBased()
+        : RAPIER.RigidBodyDesc.fixed();
+    bodyDesc.setTranslation(...bodyPosition).setRotation(rotation);
+    if ('setGravityScale' in bodyDesc) bodyDesc.setGravityScale(physics.gravityScale);
+    const body = this.world.createRigidBody(bodyDesc);
+    const collider = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
+      .setFriction(physics.friction)
+      .setRestitution(physics.restitution);
+    this.world.createCollider(collider, body);
+    if (physics.mass > 0 && physics.body === 'dynamic') body.setAdditionalMass(physics.mass, true);
+    this.entries.set(id, { body, initial: position });
+  }
+
+  removeAsset(id: string): void {
+    const entry = this.entries.get(id);
+    if (!entry || this.disposed) return;
+    this.world.removeRigidBody(entry.body);
+    this.entries.delete(id);
+  }
+
+  moveCharacter(position: [number, number, number], delta: [number, number, number]): PhysicsCharacterMove {
+    if (this.disposed) return { position, grounded: position[1] <= 0.05 };
+    const current = this.characterBody.translation();
+    const desired = { x: delta[0], y: delta[1], z: delta[2] };
+    this.characterController.computeColliderMovement(this.characterCollider, desired);
+    const movement = this.characterController.computedMovement();
+    const next = { x: current.x + movement.x, y: current.y + movement.y, z: current.z + movement.z };
+    this.characterBody.setNextKinematicTranslation(next);
+    this.world.step();
+    const actual = this.characterBody.translation();
+    return {
+      position: [actual.x, Math.max(0, actual.y - 1.2), actual.z],
+      grounded: this.characterController.computedGrounded(),
+    };
+  }
+
+  step(dt: number): void {
+    if (this.disposed) return;
+    this.world.timestep = Math.min(Math.max(dt, 1 / 120), 1 / 20);
+    this.world.step();
+  }
+
+  getAssetPosition(id: string): [number, number, number] | null {
+    const entry = this.entries.get(id);
+    if (!entry || this.disposed) return null;
+    const p = entry.body.translation();
+    return [p.x, p.y, p.z];
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.characterController.free();
+    this.world.free();
+    this.entries.clear();
+  }
+}
