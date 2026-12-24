@@ -1004,6 +1004,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       if (disposed) return;
       const dt = Math.min(clock.getDelta(), 0.08);
       const elapsed = clock.elapsedTime;
+      let physicsSteppedThisFrame = false;
 
       for (const mixer of glbMixers.values()) mixer.update(dt);
 
@@ -1065,6 +1066,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
             [camera.position.x, camera.position.y, camera.position.z],
             [_vec3.x, gameStats.active && !gameStats.grounded ? gameStats.jumpVel * dt : 0, _vec3.z],
           );
+          physicsSteppedThisFrame = true;
           camera.position.set(...result.position);
           gameStats.grounded = result.grounded;
           if (result.grounded && gameStats.jumpVel < 0) gameStats.jumpVel = 0;
@@ -1094,6 +1096,19 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           [camera.position.x, Math.max(0, camera.position.y - 2), camera.position.z],
           Math.atan2(_forward.x, _forward.z),
         );
+      }
+
+      if (physicsWorld) {
+        if (!physicsSteppedThisFrame) physicsWorld.step(dt);
+        for (const [id, placeholder] of glbEntries) {
+          const descriptor = placeholder.userData.ominiAssetIntelligence;
+          if (descriptor?.physics?.body !== 'dynamic') continue;
+          const bodyPosition = physicsWorld.getAssetPosition(id);
+          if (!bodyPosition) continue;
+          const center = descriptor.colliderBounds.center;
+          const half = descriptor.colliderBounds.halfExtents;
+          placeholder.position.set(bodyPosition[0] - center[0], bodyPosition[1] - center[1] - half[1], bodyPosition[2] - center[2]);
+        }
       }
 
       // Active 3D Game Mode Physics & Collisions
