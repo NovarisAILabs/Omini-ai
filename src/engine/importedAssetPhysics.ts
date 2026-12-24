@@ -39,7 +39,7 @@ export class ImportedAssetPhysicsWorld {
     world.createCollider(RAPIER.ColliderDesc.cuboid(100, 0.18, 100).setFriction(0.9), floor);
 
     this.characterBody = world.createRigidBody(
-      RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(14, 3.1, 22),
+      RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(14, 9.3, 22),
     );
     this.characterCollider = world.createCollider(RAPIER.ColliderDesc.capsule(0.85, 0.35), this.characterBody);
     this.characterController = world.createCharacterController(0.04);
@@ -90,6 +90,11 @@ export class ImportedAssetPhysicsWorld {
     this.entries.delete(id);
   }
 
+  setCharacterPosition(position: [number, number, number]): void {
+    if (this.disposed) return;
+    this.characterBody.setTranslation({ x: position[0], y: position[1] - 1.2, z: position[2] }, true);
+  }
+
   moveCharacter(position: [number, number, number], delta: [number, number, number]): PhysicsCharacterMove {
     if (this.disposed) return { position, grounded: position[1] <= 0.05 };
     const current = this.characterBody.translation();
@@ -101,7 +106,7 @@ export class ImportedAssetPhysicsWorld {
     this.world.step();
     const actual = this.characterBody.translation();
     return {
-      position: [actual.x, Math.max(0, actual.y - 1.2), actual.z],
+      position: [actual.x, actual.y + 1.2, actual.z],
       grounded: this.characterController.computedGrounded(),
     };
   }
