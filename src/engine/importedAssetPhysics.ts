@@ -80,7 +80,11 @@ export class ImportedAssetPhysicsWorld {
     bodyDesc.setTranslation(...bodyPosition).setRotation(rotation);
     if ('setGravityScale' in bodyDesc) bodyDesc.setGravityScale(physics.gravityScale);
     const body = this.world.createRigidBody(bodyDesc);
-    const collider = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
+    const collider = (physics.collider === 'sphere'
+      ? RAPIER.ColliderDesc.ball(Math.max(hx, hy, hz))
+      : physics.collider === 'capsule'
+        ? RAPIER.ColliderDesc.capsule(Math.max(0.05, hy - Math.min(hx, hz)), Math.max(0.05, Math.min(hx, hz)))
+        : RAPIER.ColliderDesc.cuboid(hx, hy, hz))
       .setFriction(physics.friction)
       .setRestitution(physics.restitution)
       .setActiveCollisionTypes(RAPIER.ActiveCollisionTypes.ALL);
