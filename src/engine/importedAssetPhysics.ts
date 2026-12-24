@@ -18,6 +18,7 @@ export interface ImportedPhysicsDescriptor {
 export interface PhysicsCharacterMove {
   position: [number, number, number];
   grounded: boolean;
+  verticalVelocity: number;
 }
 
 /**
@@ -32,6 +33,7 @@ export class ImportedAssetPhysicsWorld {
   private readonly characterCollider: RAPIER.Collider;
   private readonly characterController: RAPIER.KinematicCharacterController;
   private disposed = false;
+  private verticalVelocity = 0;
 
   private constructor(world: RAPIER.World) {
     this.world = world;
@@ -101,19 +103,25 @@ export class ImportedAssetPhysicsWorld {
     this.characterBody.setTranslation({ x: position[0], y: position[1] - 1.9, z: position[2] }, true);
   }
 
-  moveCharacter(position: [number, number, number], delta: [number, number, number]): PhysicsCharacterMove {
-    if (this.disposed) return { position, grounded: position[1] <= 0.05 };
+  moveCharacter(position: [number, number, number], delta: [number, number, number], dt = 1 / 60, externalVerticalVelocity?: number): PhysicsCharacterMove {
+    if (this.disposed) return { position, grounded: position[1] <= 0.05, verticalVelocity: 0 };
+    this.world.timestep = Math.min(Math.max(dt, 1 / 120), 1 / 20);
+    if (externalVerticalVelocity !== undefined) this.verticalVelocity = externalVerticalVelocity;
+    else this.verticalVelocity -= 9.81 * dt;
     const current = this.characterBody.translation();
-    const desired = { x: delta[0], y: delta[1], z: delta[2] };
+    const desired = { x: delta[0], y: delta[1] + (externalVerticalVelocity === undefined ? this.verticalVelocity * dt : 0), z: delta[2] };
     this.characterController.computeColliderMovement(this.characterCollider, desired);
     const movement = this.characterController.computedMovement();
     const next = { x: current.x + movement.x, y: current.y + movement.y, z: current.z + movement.z };
     this.characterBody.setNextKinematicTranslation(next);
     this.world.step();
     const actual = this.characterBody.translation();
+    const grounded = this.characterController.computedGrounded();
+    if (grounded && this.verticalVelocity < 0) this.verticalVelocity = 0;
     return {
       position: [actual.x, actual.y + 1.9, actual.z],
-      grounded: this.characterController.computedGrounded(),
+      grounded,
+      verticalVelocity: this.verticalVelocity,
     };
   }
 
