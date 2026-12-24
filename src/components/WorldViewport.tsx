@@ -31,6 +31,7 @@ import { gameAudio } from '../engine/audioEngine';
 import { NpcNavigationSystem } from '../engine/npcNavigation';
 import { resolveWorldStructureAsset } from '../engine/worldAssetResolver';
 import { inferAssetIntelligence, selectAssetAnimationClip } from '../engine/assetIntelligence';
+import { ImportedAssetPhysicsWorld } from '../engine/importedAssetPhysics';
 
 interface ProjectedLabel {
   id: string;
@@ -299,6 +300,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     const csgEntries = new Map<string, THREE.Group>();
     const glbEntries = new Map<string, THREE.Group>();
     const glbMixers = new Map<string, THREE.AnimationMixer>();
+    let physicsWorld: ImportedAssetPhysicsWorld | null = null;
+    let physicsDisposed = false;
     const raycastTargets: THREE.Object3D[] = [];
 
     // Game runtime state
@@ -790,6 +793,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       for (const [id, entry] of glbEntries) {
         if (structureAssetIds.has(id) || !items.some((item) => item.id === id)) {
           glbGroup.remove(entry);
+          physicsWorld?.removeAsset(id);
           glbEntries.delete(id);
           const mixer = glbMixers.get(id);
           mixer?.stopAllAction();
@@ -850,6 +854,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           placeholder.position.set(item.position[0], gy, item.position[2]);
           placeholder.userData.ominiAssetIntelligence = runtimeDescriptor;
           placeholder.add(model);
+          physicsWorld?.syncAsset(item.id, [item.position[0], gy, item.position[2]], 0, runtimeDescriptor);
           addContactShadow(glbGroup, 1.8, item.position[0], gy, item.position[2]);
         });
       }
@@ -964,6 +969,19 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     window.addEventListener('resize', onResize);
 
     const clock = new THREE.Clock();
+    void ImportedAssetPhysicsWorld.create().then((runtime) => {
+      if (physicsDisposed) { runtime.dispose(); return; }
+      physicsWorld = runtime;
+      runtime.setCharacterPosition([camera.position.x, camera.position.y, camera.position.z]);
+      for (const [id, placeholder] of glbEntries) {
+        const descriptor = placeholder.userData.ominiAssetIntelligence;
+        if (!descriptor) continue;
+        const item = importedGlbsRef.current.find((asset) => asset.id === id);
+        if (!item) continue;
+        const gy = groundHeightAt(item.position[0], item.position[2], worldRef.current.terrainAmplitude, worldRef.current.terrainFrequency);
+        runtime.syncAsset(id, [item.position[0], gy, item.position[2]], 0, descriptor);
+      }
+    }).catch((error) => console.warn('[Omini physics] Runtime unavailable; visual scene remains active.', error));
     let frameId = 0;
     let disposed = false;
     let labelAccum = 0;
@@ -1041,14 +1059,26 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         _forward.normalize();
         _right.crossVectors(_forward, _up).normalize();
         _vec3.set(0, 0, 0).addScaledVector(_forward, moveFwd * speed).addScaledVector(_right, moveSide * speed);
-        camera.position.add(_vec3);
-        controls.target.add(_vec3);
+        const previousCameraPosition = camera.position.clone();
+        if (physicsWorld && (cameraModeRef.current === 'walk' || gameStats.active)) {
+          const result = physicsWorld.moveCharacter(
+            [camera.position.x, camera.position.y, camera.position.z],
+            [_vec3.x, gameStats.active && !gameStats.grounded ? gameStats.jumpVel * dt : 0, _vec3.z],
+          );
+          camera.position.set(...result.position);
+          gameStats.grounded = result.grounded;
+          if (result.grounded && gameStats.jumpVel < 0) gameStats.jumpVel = 0;
+          controls.target.add(camera.position.clone().sub(previousCameraPosition));
+        } else {
+          camera.position.add(_vec3);
+          controls.target.add(_vec3);
+        }
 
         if (gameStats.active && gameStats.grounded) {
           gameAudio.playFootstep();
         }
 
-        if (cameraModeRef.current === 'walk' || gameStats.active) {
+        if ((cameraModeRef.current === 'walk' || gameStats.active) && !physicsWorld) {
           const gy = groundHeightAt(camera.position.x, camera.position.z, worldRef.current.terrainAmplitude, worldRef.current.terrainFrequency);
           if (gameStats.grounded) {
             camera.position.y = THREE.MathUtils.damp(camera.position.y, gy + 3.1, 10, dt);
@@ -1072,7 +1102,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         if (gameStats.damageCooldown > 0) gameStats.damageCooldown -= dt;
 
         // Gravity jump physics
-        if (!gameStats.grounded) {
+        if (!physicsWorld && !gameStats.grounded) {
           const gy = groundHeightAt(camera.position.x, camera.position.z, worldRef.current.terrainAmplitude, worldRef.current.terrainFrequency);
           gameStats.jumpVel -= 19.6 * dt;
           camera.position.y += gameStats.jumpVel * dt;
@@ -1216,6 +1246,9 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
     return () => {
       disposed = true;
+      physicsDisposed = true;
+      physicsWorld?.dispose();
+      physicsWorld = null;
       npcNavigation.clear();
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
