@@ -28,11 +28,43 @@ test('animation adapter starts a supported clip and updates its mixer', () => {
   });
   const adapter = adapters.find(item => item.id === 'animation-player')!;
   const object = new THREE.Group();
-  const clip = new THREE.AnimationClip('Idle', 1, []);
+  const track = new THREE.NumberKeyframeTrack('.position[x]', [0, 1], [0, 2]);
+  const clip = new THREE.AnimationClip('Idle', 1, [track]);
   object.userData.ominiAssetIntelligence = { selectedAnimation: 'Idle', animationPreference: 'idle' };
   object.userData.ominiAnimationClips = [clip];
   adapter.initialize?.({ assetId: 'animated-1', object });
-  adapter.update?.({ assetId: 'animated-1', object, deltaSeconds: 0.016 });
+  adapter.update?.({ assetId: 'animated-1', object, deltaSeconds: 0.5 });
+  assert.ok(object.position.x > 0);
   adapter.dispose?.({ assetId: 'animated-1', object });
   assert.equal(object.userData.ominiAnimationClips.length, 1);
+});
+
+test('character adapter synchronizes an imported model with Yuka navigation', () => {
+  const adapters = createWorldAssetRuntimeAdapters({
+    registerPhysics() {}, removePhysics() {},
+    navigation: {
+      register() {},
+      remove() {},
+      getPosition: () => [4, 0, 7],
+    } as any,
+  });
+  const adapter = adapters.find(item => item.id === 'character-navigation')!;
+  const object = new THREE.Group();
+  adapter.initialize?.({ assetId: 'npc-1', object });
+  adapter.update?.({ assetId: 'npc-1', object, deltaSeconds: 0.016 });
+  assert.equal(object.position.x, 4);
+  assert.equal(object.position.z, 7);
+});
+
+test('foliage adapter applies bounded procedural motion', () => {
+  const adapters = createWorldAssetRuntimeAdapters({
+    registerPhysics() {}, removePhysics() {},
+    navigation: { register() {}, remove() {}, getPosition: () => null } as any,
+  });
+  const adapter = adapters.find(item => item.id === 'foliage-motion')!;
+  const object = new THREE.Group();
+  adapter.initialize?.({ assetId: 'tree-1', object });
+  adapter.update?.({ assetId: 'tree-1', object, deltaSeconds: 0.1 });
+  assert.ok(Math.abs(object.rotation.z) <= 0.025);
+  assert.ok(object.userData.ominiFoliagePhase > 0);
 });
