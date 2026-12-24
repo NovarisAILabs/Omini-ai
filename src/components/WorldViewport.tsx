@@ -1106,7 +1106,6 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           const bodyPosition = physicsWorld.getAssetPosition(id);
           if (!bodyPosition) continue;
           const center = descriptor.colliderBounds.center;
-          const half = descriptor.colliderBounds.halfExtents;
           placeholder.position.set(bodyPosition[0] - center[0], bodyPosition[1] - center[1], bodyPosition[2] - center[2]);
         }
       }
