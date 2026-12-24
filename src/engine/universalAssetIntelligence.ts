@@ -46,7 +46,7 @@ const RULES: CapabilityRule[] = [
 function scoreRule(rule: CapabilityRule, evidence: ImportedAssetEvidence, haystack: string) {
   const matches = rule.patterns.some(pattern => pattern.test(haystack));
   const structural = rule.requires?.(evidence) ?? false;
-  if (rule.requires && !structural && !matches) return 0;
+  if (rule.requires && !structural) return 0;
   if (!matches && !structural) return 0;
   return Math.min(0.99, (matches ? 0.72 : 0) + (structural ? rule.structuralWeight || 0.18 : 0));
 }
