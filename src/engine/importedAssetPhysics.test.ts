@@ -31,3 +31,19 @@ test('removes imported physics bodies safely', async () => {
     physics.dispose();
   }
 });
+
+test('dynamic imported assets respond to gravity', async () => {
+  const physics = await ImportedAssetPhysicsWorld.create();
+  try {
+    physics.syncAsset('falling-crate', [0, 8, 0], 0, {
+      physics: { body: 'dynamic', collider: 'box', mass: 12, friction: 0.7, restitution: 0, gravityScale: 1 },
+      colliderBounds: { center: [0, 0.5, 0], halfExtents: [0.5, 0.5, 0.5] },
+    });
+    const before = physics.getAssetPosition('falling-crate');
+    physics.step(1 / 20);
+    const after = physics.getAssetPosition('falling-crate');
+    assert.ok(before && after && after[1] < before[1], 'dynamic body should fall under gravity');
+  } finally {
+    physics.dispose();
+  }
+});
