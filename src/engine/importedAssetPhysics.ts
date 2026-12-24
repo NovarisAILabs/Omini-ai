@@ -68,8 +68,11 @@ export class ImportedAssetPhysicsWorld {
     const { physics, colliderBounds } = descriptor;
     const [hx, hy, hz] = colliderBounds.halfExtents.map((v) => Math.max(0.05, Math.min(100, v))) as [number, number, number];
     const center = colliderBounds.center;
+    const cos = Math.cos(rotationY);
+    const sin = Math.sin(rotationY);
+    const rotatedCenter: [number, number, number] = [center[0] * cos + center[2] * sin, center[1], -center[0] * sin + center[2] * cos];
     const bodyPosition: [number, number, number] = [
-      position[0] + center[0], position[1] + center[1], position[2] + center[2],
+      position[0] + rotatedCenter[0], position[1] + rotatedCenter[1], position[2] + rotatedCenter[2],
     ];
     const rotation = { x: 0, y: Math.sin(rotationY / 2), z: 0, w: Math.cos(rotationY / 2) };
     const bodyDesc = physics.body === 'dynamic'
