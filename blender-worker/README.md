@@ -41,8 +41,16 @@ For a local Blender installation:
 - Treat all imported model data as untrusted. Preserve source licence and attribution;
   processing does not change the source licence.
 
-## Integration status
+## Optional server integration
 
-The worker is independently runnable but is not yet connected to the app import button
-or a hosted job queue. The browser-first workflow therefore remains usable without a
-large Blender download or a paid processing service.
+The import UI checks `/api/assets/providers`. When the server reports `worldAssembly.blenderWorker: ready`, the imported GLB is sent to `/api/assets/process-glb` for processing before it enters the scene. If the worker is disabled or processing fails, the original model is imported instead.
+
+Enable this only on a trusted self-hosted deployment with Blender installed:
+
+- `OMINI_BLENDER_ENABLED=true`
+- `OMINI_BLENDER_BIN=/usr/bin/blender` (or the installed Blender executable path)
+- Optional: `OMINI_BLENDER_PYTHON=python3`
+
+The endpoint is disabled by default, requires a same-origin browser request, limits input to 250 MiB, rate-limits each client, allows one job at a time, uses a temporary working directory, and deletes temporary files after each job. The hosting environment must still enforce CPU and memory limits. Do not enable this endpoint on an untrusted public deployment without adding your application's authenticated-user middleware and stronger infrastructure-level quotas.
+
+The browser-first workflow remains usable without a large Blender download or a paid processing service.
