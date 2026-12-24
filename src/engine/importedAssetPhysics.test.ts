@@ -12,7 +12,7 @@ test('creates measured fixed colliders and blocks the character controller', asy
     });
     assert.ok(physics.getAssetPosition('wall'));
     const moved = physics.moveCharacter([0, 3.1, 0], [3, 0, 0]);
-    assert.ok(moved.position[0] < 1.3, 'character should stop before the imported wall');
+    assert.ok(moved.position[0] < 1.3, `character should stop before the imported wall; actual x=${moved.position[0]}`);
   } finally {
     physics.dispose();
   }
