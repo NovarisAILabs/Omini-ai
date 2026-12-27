@@ -42,50 +42,6 @@ export function isTrustedPolyHavenDownload(value: unknown): value is string {
   }
 }
 
-mport type { AssetLicenseRecord } from './assetProviders';
-import { createAssetProvenance, type AssetProvenance } from './assetProvenance';
-
-export type ImportedAssetFormat = 'glb' | 'gltf' | 'hdr' | 'exr' | 'jpg' | 'png' | 'unknown';
-export type AssetImportStatus = 'catalogued' | 'ready-to-import' | 'imported' | 'processing' | 'failed';
-
-export interface NormalizedAssetRecord {
-  id: string;
-  providerId: string;
-  providerAssetId: string;
-  name: string;
-  kind: 'model' | 'texture' | 'hdri' | 'audio' | 'animation' | 'environment';
-  format: ImportedAssetFormat;
-  sourceUrl: string;
-  downloadUrl?: string;
-  previewUrl?: string;
-  byteSize?: number;
-  checksum?: { algorithm: 'md5' | 'sha1' | 'sha256'; value: string };
-  license: AssetLicenseRecord;
-  attributionText: string;
-  status: AssetImportStatus;
-  metadata: {
-    category?: string;
-    tags?: string[];
-    authors?: string[];
-    publishedAt?: number;
-  };
-  importedAt?: string;
-  provenance?: AssetProvenance;
-}
-
-const MAX_ASSET_URL_LENGTH = 2048;
-const MAX_IMPORT_BYTES = 250 * 1024 * 1024;
-
-export function isTrustedPolyHavenDownload(value: unknown): value is string {
-  if (typeof value !== 'string' || value.length > MAX_ASSET_URL_LENGTH) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && (url.hostname === 'dl.polyhaven.org' || url.hostname.endsWith('.polyhaven.org') || url.hostname === 'cdn.polyhaven.com');
-  } catch {
-    return false;
-  }
-}
-
 export function normalizePolyHavenModel(input: {
   id: string;
   name: string;
