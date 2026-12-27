@@ -36,6 +36,7 @@ import { ImportedAssetPhysicsWorld } from '../engine/importedAssetPhysics';
 import { AssetRuntimeAdapterRegistry, validateImportedAssetRuntime } from '../engine/assetRuntimeValidation';
 import { createWorldAssetRuntimeAdapters } from '../engine/worldAssetRuntimeAdapters';
 import { prepareRaycastAcceleration } from '../engine/threeBvh';
+import { getRenderBudget } from '../engine/renderOptimization';
 
 interface ProjectedLabel {
   id: string;
@@ -211,6 +212,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareGl();
+    const renderBudget = getRenderBudget(isSoftwareGl ? 'low' : 'high');
     const renderer = new THREE.WebGLRenderer({
       antialias: !isSoftwareGl,
       powerPreference: 'high-performance',
@@ -218,8 +220,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, renderBudget.maxPixelRatio));
+    renderer.shadowMap.enabled = renderBudget.enableShadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     renderer.domElement.style.display = 'block';
