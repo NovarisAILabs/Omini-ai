@@ -18,6 +18,7 @@ import type { ImportedGlbAsset } from '../lib/types';
 import { detectSoftwareGl } from '../engine/proceduralAssets';
 import { gameAudio } from '../engine/audioEngine';
 import { NpcNavigationSystem } from '../engine/npcNavigation';
+import { prepareRaycastAcceleration } from '../engine/threeBvh';
 
 interface StudioViewportProps {
   blueprint: GameBlueprint;
@@ -666,6 +667,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
         glbGroup.add(holder);
         loader.load(item.url, (gltf) => {
           const model = gltf.scene;
+          prepareRaycastAcceleration(model);
           const box = new THREE.Box3().setFromObject(model);
           const sz = box.getSize(new THREE.Vector3());
           const scale = 3.2 / Math.max(sz.x, sz.y, sz.z, 0.5);
