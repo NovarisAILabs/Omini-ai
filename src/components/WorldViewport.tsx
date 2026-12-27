@@ -1409,7 +1409,6 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       disposed = true;
       for (const controller of autoAssetControllers) controller.abort();
       autoAssetControllers.clear();
-      autoAssetRequests.clear();
       document.removeEventListener('visibilitychange', visibilityHandler);
       void runtimeSession?.dispose();
       physicsDisposed = true;
