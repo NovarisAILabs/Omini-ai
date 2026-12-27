@@ -9,8 +9,9 @@ import {
   Vehicle,
   WanderBehavior,
 } from 'yuka';
+import { NpcBehaviorMachine, type NpcBehaviorState } from './npcBehaviorMachine';
 
-export type NpcBrainState = 'idle' | 'patrol' | 'chase' | 'attack' | 'flee';
+export type NpcBrainState = NpcBehaviorState;
 
 interface NpcAgent {
   vehicle: Vehicle;
@@ -19,15 +20,13 @@ interface NpcAgent {
   wander: WanderBehavior;
   flee: FleeBehavior;
   avoidance: ObstacleAvoidanceBehavior;
+  brain: NpcBehaviorMachine;
   state: NpcBrainState;
   attitude: string;
   baseSpeed: number;
 }
 
-/**
- * Lightweight Yuka-backed NPC steering for the world preview.
- * The Three.js scene remains the renderer; Yuka owns steering and movement.
- */
+/** Yuka owns steering; the Omini behavior machine owns high-level NPC intent. */
 export class NpcNavigationSystem {
   private readonly manager = new EntityManager();
   private readonly target = new Vector3();
@@ -68,7 +67,11 @@ export class NpcNavigationSystem {
     vehicle.steering.add(flee);
     vehicle.steering.add(avoidance);
     this.manager.add(vehicle);
-    this.agents.set(id, { vehicle, seek, arrive, wander, flee, avoidance, state: 'patrol', attitude, baseSpeed: 2.8 });
+    this.agents.set(id, {
+      vehicle, seek, arrive, wander, flee, avoidance,
+      brain: new NpcBehaviorMachine({ initialState: 'patrol' }),
+      state: 'patrol', attitude, baseSpeed: 2.8,
+    });
   }
 
   remove(id: string): void {
@@ -79,51 +82,40 @@ export class NpcNavigationSystem {
   }
 
   clear(): void {
-    for (const id of this.agents.keys()) this.remove(id);
+    for (const id of [...this.agents.keys()]) this.remove(id);
   }
 
   update(delta: number, target: [number, number, number], enabled: boolean): void {
     this.target.set(target[0], target[1], target[2]);
     for (const entry of this.agents.values()) {
       const distance = entry.vehicle.position.distanceTo(this.target);
+      const hostile = entry.attitude === 'hostile';
+      const wary = entry.attitude === 'wary';
+      const brain = entry.brain.update(delta, {
+        targetVisible: enabled && (hostile || wary) && distance <= 16,
+        targetDistance: distance,
+        healthRatio: 1,
+        heardNoise: false,
+        hasInteractionRequest: false,
+        isAtPatrolPoint: false,
+        attackReady: true,
+      });
+      const state = hostile || wary ? brain.state : entry.attitude === 'allied' || entry.attitude === 'devoted' ? 'chase' : 'patrol';
+      entry.state = state;
       const { seek, arrive, wander, flee, vehicle } = entry;
-      seek.active = false;
-      arrive.active = false;
-      wander.active = false;
-      flee.active = false;
-
-      if (!enabled) {
-        wander.active = true;
-        entry.state = 'patrol';
-        vehicle.maxSpeed = entry.baseSpeed * 0.35;
-      } else if (entry.attitude === 'hostile') {
-        if (distance < 2.8) {
-          entry.state = 'attack';
-          vehicle.maxSpeed = 0;
-          vehicle.velocity.set(0, 0, 0);
-        } else {
-          entry.state = 'chase';
-          vehicle.maxSpeed = entry.baseSpeed * 1.15;
-          seek.active = true;
-        }
-      } else if (entry.attitude === 'wary') {
-        if (distance < 8) {
-          entry.state = 'flee';
-          vehicle.maxSpeed = entry.baseSpeed;
-          flee.active = true;
-        } else {
-          entry.state = 'patrol';
-          vehicle.maxSpeed = entry.baseSpeed * 0.45;
-          wander.active = true;
-        }
-      } else if (entry.attitude === 'allied' || entry.attitude === 'devoted') {
-        entry.state = 'chase';
-        vehicle.maxSpeed = entry.attitude === 'devoted' ? 2.1 : 1.6;
-        arrive.active = true;
+      seek.active = state === 'chase' && hostile;
+      arrive.active = state === 'chase' && !hostile;
+      wander.active = state === 'patrol' || state === 'idle' || state === 'investigate';
+      flee.active = state === 'flee';
+      if (state === 'attack' || state === 'interact') {
+        vehicle.maxSpeed = 0;
+        vehicle.velocity.set(0, 0, 0);
+      } else if (state === 'chase') {
+        vehicle.maxSpeed = entry.baseSpeed * (hostile ? 1.15 : entry.attitude === 'devoted' ? 0.75 : 0.58);
+      } else if (state === 'flee') {
+        vehicle.maxSpeed = entry.baseSpeed;
       } else {
-        entry.state = 'patrol';
-        vehicle.maxSpeed = entry.baseSpeed * 0.5;
-        wander.active = true;
+        vehicle.maxSpeed = entry.baseSpeed * (enabled ? 0.5 : 0.35);
       }
     }
     this.manager.update(Math.min(Math.max(delta, 0), 0.05));
