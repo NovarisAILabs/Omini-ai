@@ -19,6 +19,8 @@ import { detectSoftwareGl } from '../engine/proceduralAssets';
 import { gameAudio } from '../engine/audioEngine';
 import { NpcNavigationSystem } from '../engine/npcNavigation';
 import { prepareRaycastAcceleration } from '../engine/threeBvh';
+import { RuntimeAdapterRegistry } from '../engine/runtimeRegistry';
+import { createThreeRuntimeAdapter } from '../engine/threeRuntimeAdapter';
 
 interface StudioViewportProps {
   blueprint: GameBlueprint;
@@ -939,6 +941,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     const clock = new THREE.Clock();
     let frameId = 0;
     let disposed = false;
+    let runtimePaused = false;
+    let runtimeSession: { load: (project: any) => Promise<void>; start: () => Promise<void> | void; pause: () => void; resume: () => void; dispose: () => Promise<void> | void } | null = null;
     let fpsAccum = 0;
     let fpsFrames = 0;
     let lastFps = 60;
@@ -958,7 +962,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     };
 
     const tick = () => {
-      if (disposed) return;
+      if (disposed || runtimePaused) return;
       const tStart = performance.now();
       const dt = Math.min(clock.getDelta(), 0.08);
       const t = clock.elapsedTime;
@@ -1120,10 +1124,56 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       else frameId = requestAnimationFrame(tick);
     };
 
-    tick();
+    const runtimeRegistry = new RuntimeAdapterRegistry();
+    runtimeRegistry.register(createThreeRuntimeAdapter(() => ({
+      onStart: () => { runtimePaused = false; },
+      onPause: () => { runtimePaused = true; cancelAnimationFrame(frameId); clearTimeout(frameId); },
+      onResume: () => { runtimePaused = false; tick(); },
+      onResize,
+      onDispose: () => { runtimePaused = true; },
+      getDiagnostics: () => ({ fps: lastFps, frameTimeMs: lastMs }),
+    })));
+    const resolution = runtimeRegistry.resolve({
+      target: 'web',
+      requiredCapabilities: ['3d-rendering', 'gltf-assets'],
+      optionalCapabilities: ['post-processing', 'bvh-raycast'],
+      preferredAdapterId: 'omini.three.webgl',
+    });
+    const visibilityHandler = () => {
+      if (!runtimeSession) return;
+      if (document.visibilityState === 'hidden') runtimeSession.pause();
+      else runtimeSession.resume();
+    };
+    document.addEventListener('visibilitychange', visibilityHandler);
+    const startRuntime = async () => {
+      if (!resolution.ok) {
+        console.error('No compatible Omini runtime adapter:', resolution);
+        return;
+      }
+      runtimeSession = await resolution.adapter.createSession({
+        resolveAsset: async () => null,
+        reportDiagnostic: (level, message) => {
+          if (level === 'error') console.error(message);
+          else if (level === 'warning') console.warn(message);
+        },
+      });
+      await runtimeSession.load({
+        schemaVersion: 1,
+        projectId: 'studio-preview',
+        title: 'Omini Studio Preview',
+        targetProfiles: ['web'],
+        requiredCapabilities: ['3d-rendering', 'gltf-assets'],
+        optionalCapabilities: ['post-processing', 'bvh-raycast'],
+      });
+      await runtimeSession.start();
+      if (!disposed) tick();
+    };
+    void startRuntime();
 
     return () => {
       disposed = true;
+      document.removeEventListener('visibilitychange', visibilityHandler);
+      void runtimeSession?.dispose();
       physicsBuildId += 1;
       enemyNavigation.clear();
       physicsWorld?.dispose();
