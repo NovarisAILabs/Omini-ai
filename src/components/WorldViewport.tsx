@@ -35,6 +35,7 @@ import { analyzeImportedAssetRuntime } from '../engine/universalAssetPipeline';
 import { ImportedAssetPhysicsWorld } from '../engine/importedAssetPhysics';
 import { AssetRuntimeAdapterRegistry, validateImportedAssetRuntime } from '../engine/assetRuntimeValidation';
 import { createWorldAssetRuntimeAdapters } from '../engine/worldAssetRuntimeAdapters';
+import { prepareRaycastAcceleration } from '../engine/threeBvh';
 
 interface ProjectedLabel {
   id: string;
@@ -887,6 +888,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
         loader.load(item.url, (gltf) => {
           const model = gltf.scene;
+          prepareRaycastAcceleration(model);
           model.traverse((child) => {
             if ((child as THREE.Mesh).isMesh) {
               child.castShadow = !isSoftwareGl;
