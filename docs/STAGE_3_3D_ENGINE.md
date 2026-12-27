@@ -13,7 +13,7 @@
 ## Validation and remaining completion gates
 - Unit tests cover NPC state transitions, device budgets, LOD plans, actual THREE.InstancedMesh compaction, authored THREE.LOD creation, asset provenance validation/conversion and runtime lifecycle.
 - Existing Rapier physics regression tests remain in the suite.
-- GitHub Actions must pass unit tests, Blender worker tests, TypeScript type-check and production build on this branch.
+- **GitHub Actions passed** on the Stage 3 branch: unit tests, Blender worker tests, TypeScript type-check and production build.
 - Browser/device physics validation and before/after frame-time/memory measurements still need a real browser/device run.
 - A PlayCanvas proof-of-concept remains a comparison exercise, not a requirement to replace Three.js or add another runtime prematurely.
 
