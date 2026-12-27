@@ -83,6 +83,7 @@ async function readBoundedBlob(response: Response, maxBytes: number, signal?: Ab
 export async function resolvePolyHavenWorldAsset(
   query: string,
   signal?: AbortSignal,
+  maxBytes = MAX_AUTO_MODEL_BYTES,
 ): Promise<ResolvedWorldAsset | null> {
   const cleaned = query.trim().replace(/[\r\n\t]/g, ' ').slice(0, 100);
   if (cleaned.length < 3) return null;
@@ -106,7 +107,7 @@ export async function resolvePolyHavenWorldAsset(
     const metadata = await metadataResponse.json() as { asset?: NormalizedModel; importAvailable?: boolean };
     const record = metadata.asset;
     if (!metadata.importAvailable || !record || record.status !== 'ready-to-import' || record.format !== 'glb') continue;
-    if (record.byteSize && record.byteSize > MAX_AUTO_MODEL_BYTES) continue;
+    if (record.byteSize && record.byteSize > maxBytes) continue;
     if (record.license?.spdxId !== 'CC0-1.0' || record.license.commercialUseAllowed !== true ||
         record.license.modificationAllowed !== true || record.license.redistributionAllowed !== true) continue;
 
@@ -114,7 +115,7 @@ export async function resolvePolyHavenWorldAsset(
       signal, headers: { Accept: 'model/gltf-binary' },
     });
     if (!downloadResponse.ok) continue;
-    const blob = await readBoundedBlob(downloadResponse, MAX_AUTO_MODEL_BYTES, signal);
+    const blob = await readBoundedBlob(downloadResponse, maxBytes, signal);
     if (blob.size < 20) continue;
     const header = new DataView(await blob.slice(0, 12).arrayBuffer());
     if (header.getUint32(0, true) !== 0x46546c67 || header.getUint32(4, true) !== 2 || header.getUint32(8, true) !== blob.size) continue;
