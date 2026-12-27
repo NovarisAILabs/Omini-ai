@@ -41,7 +41,6 @@ import { compactStaticMeshes } from '../engine/threeSceneOptimization';
 import { createWorldAssemblyPlan } from '../engine/worldGenerationPipeline';
 import { createWorldEnvironment } from '../engine/worldEnvironment';
 import { resolvePolyHavenWorldAsset } from '../engine/worldAssetAutoResolver';
-import { storeGlbAsset } from '../engine/projectAssetStore';
 import { RuntimeAdapterRegistry } from '../engine/runtimeRegistry';
 import { createThreeRuntimeAdapter } from '../engine/threeRuntimeAdapter';
 import type { RuntimeSession, OminiProjectManifest } from '../engine/runtimeContracts';
@@ -760,10 +759,6 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
                 return null;
               }
               try {
-                await storeGlbAsset(resolved.asset, resolved.blob);
-              } catch (error) {
-                console.warn('[World assets] Auto-resolved model could not be persisted locally.', error);
-              }
               onAssetResolved?.(resolved.asset, resolved.blob);
               attachImportedStructure(resolved.asset);
               return resolved.asset;
