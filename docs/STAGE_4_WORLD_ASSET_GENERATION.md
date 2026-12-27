@@ -12,7 +12,7 @@ Turn a natural-language world request into a deterministic, assembled environmen
 - **Placement safety:** environment scatter avoids the player spawn region, NPC locations, and landmark footprints. Placement counts and imported model sizes are bounded.
 - **Real asset resolution:** the assembly plan first matches the user's local/imported asset library. Up to four unresolved landmarks per generated world can then be searched against the live Poly Haven model catalogue.
 - **Licence-aware import:** auto-resolved models must be verified CC0-1.0 with modification, commercial-use and redistribution permission. Only GLB models are accepted.
-- **Mobile-aware network budget:** each auto-imported model is capped at 18 MiB and no arbitrary external URL is accepted; requests use the app's same-origin Poly Haven adapter. Failed or unsuitable lookups retain the procedural landmark fallback.
+- **Mobile-aware network budget:** each auto-imported model is capped at 18 MiB on desktop and 10 MiB on compact/mobile layouts; no arbitrary external URL is accepted, and requests use the app's same-origin Poly Haven adapter. Failed or unsuitable lookups retain the procedural landmark fallback.
 - **Local persistence:** auto-imported GLBs are passed to the existing IndexedDB project asset store through the app callback, so they can be restored in the same browser profile/device.
 - **Existing asset intelligence:** imported models continue through the universal asset analysis, runtime adapter, Rapier physics and animation pipeline.
 - **Existing custom asset generation:** the existing AI asset-part generator remains available through Asset Studio and can be spawned into the world.
