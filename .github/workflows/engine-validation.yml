@@ -5,9 +5,14 @@ on:
     branches:
       - main
       - "feat/**"
+      - "stage-1/**"
+      - "stage-2/**"
   pull_request:
     branches:
       - main
+      - "feat/**"
+      - "stage-1/**"
+      - "stage-2/**"
 
 permissions:
   contents: read
