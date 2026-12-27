@@ -86,6 +86,7 @@ export interface RuntimeAdapter {
 export interface RuntimeAdapterRequirement {
   target: RuntimeTarget;
   requiredCapabilities: string[];
+  optionalCapabilities?: string[];
   preferredAdapterId?: string;
 }
 
