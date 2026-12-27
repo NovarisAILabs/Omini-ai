@@ -19,6 +19,11 @@ export interface WorldStructurePlan {
   fallback: 'procedural' | 'imported';
 }
 
+export interface WorldPathPlan {
+  id: string;
+  points: Array<[number, number, number]>;
+}
+
 export interface WorldAssemblyPlan {
   schemaVersion: 1;
   seed: number;
@@ -27,6 +32,7 @@ export interface WorldAssemblyPlan {
   foliageKind: WorldFoliageKind;
   rocks: WorldPlacement[];
   foliage: WorldPlacement[];
+  paths: WorldPathPlan[];
   structures: WorldStructurePlan[];
   npcGroundPositions: Array<{ npcId: string; position: [number, number, number] }>;
   assetRequests: Array<{ structureId: string; query: string; fallback: 'procedural' }>;
@@ -161,6 +167,28 @@ export function createWorldAssemblyPlan(
       }
     }
   }
+  const spawn: [number, number, number] = [0, 0, 14];
+  const paths: WorldPathPlan[] = structures
+    .filter(({ structure }) => distanceXZ(spawn, structure.position) > 12)
+    .map(({ structure }, index) => {
+      const start: [number, number, number] = [spawn[0], sampleWorldHeight(spawn[0], spawn[2], world.terrainAmplitude, world.terrainFrequency) + 0.08, spawn[2]];
+      const end: [number, number, number] = [structure.position[0], sampleWorldHeight(structure.position[0], structure.position[2], world.terrainAmplitude, world.terrainFrequency) + 0.08, structure.position[2]];
+      const midX = (start[0] + end[0]) / 2;
+      const midZ = (start[2] + end[2]) / 2;
+      const dx = end[0] - start[0];
+      const dz = end[2] - start[2];
+      const length = Math.max(0.001, Math.hypot(dx, dz));
+      const bend = (random() - 0.5) * Math.min(8, length * 0.18);
+      const controlX = midX - (dz / length) * bend;
+      const controlZ = midZ + (dx / length) * bend;
+      const control: [number, number, number] = [
+        controlX,
+        sampleWorldHeight(controlX, controlZ, world.terrainAmplitude, world.terrainFrequency) + 0.08,
+        controlZ,
+      ];
+      return { id: 'path-' + structure.id + '-' + index, points: [start, control, end] };
+    });
+
   const assetRequests = structures
     .filter(entry => !entry.selectedAsset)
     .map(entry => ({
@@ -182,6 +210,7 @@ export function createWorldAssemblyPlan(
     foliageKind,
     rocks: createPlacements('rock', world.rockCount),
     foliage: createPlacements('foliage', world.foliageCount),
+    paths,
     structures,
     npcGroundPositions: world.npcs.map(npc => ({
       npcId: npc.id,
