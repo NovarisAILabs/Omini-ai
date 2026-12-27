@@ -71,9 +71,7 @@ export class RuntimeAdapterRegistry {
     const supported = new Set(compatible.capabilities
       .filter(capability => capability.availability !== 'unavailable')
       .map(capability => capability.id));
-    const missingOptionalCapabilities = (requirement as RuntimeAdapterRequirement & {
-      optionalCapabilities?: string[];
-    }).optionalCapabilities?.filter(id => !supported.has(id)) ?? [];
+    const missingOptionalCapabilities = requirement.optionalCapabilities?.filter(id => !supported.has(id)) ?? [];
 
     return { ok: true, adapter: compatible, missingOptionalCapabilities };
   }
