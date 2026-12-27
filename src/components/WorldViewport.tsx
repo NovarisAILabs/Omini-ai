@@ -35,6 +35,12 @@ import { analyzeImportedAssetRuntime } from '../engine/universalAssetPipeline';
 import { ImportedAssetPhysicsWorld } from '../engine/importedAssetPhysics';
 import { AssetRuntimeAdapterRegistry, validateImportedAssetRuntime } from '../engine/assetRuntimeValidation';
 import { createWorldAssetRuntimeAdapters } from '../engine/worldAssetRuntimeAdapters';
+import { prepareRaycastAcceleration } from '../engine/threeBvh';
+import { getRenderBudget } from '../engine/renderOptimization';
+import { compactStaticMeshes } from '../engine/threeSceneOptimization';
+import { RuntimeAdapterRegistry } from '../engine/runtimeRegistry';
+import { createThreeRuntimeAdapter } from '../engine/threeRuntimeAdapter';
+import type { RuntimeSession, OminiProjectManifest } from '../engine/runtimeContracts';
 
 interface ProjectedLabel {
   id: string;
@@ -210,6 +216,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareGl();
+    const renderBudget = getRenderBudget(isSoftwareGl ? 'low' : 'high');
     const renderer = new THREE.WebGLRenderer({
       antialias: !isSoftwareGl,
       powerPreference: 'high-performance',
@@ -217,8 +224,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, renderBudget.maxPixelRatio));
+    renderer.shadowMap.enabled = renderBudget.enableShadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     renderer.domElement.style.display = 'block';
@@ -887,6 +894,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
         loader.load(item.url, (gltf) => {
           const model = gltf.scene;
+          if (gltf.animations.length === 0) compactStaticMeshes(model);
+          prepareRaycastAcceleration(model);
           model.traverse((child) => {
             if ((child as THREE.Mesh).isMesh) {
               child.castShadow = !isSoftwareGl;
@@ -1068,6 +1077,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     }).catch((error) => console.warn('[Omini physics] Runtime unavailable; visual scene remains active.', error));
     let frameId = 0;
     let disposed = false;
+    let runtimePaused = false;
+    let runtimeSession: RuntimeSession | null = null;
     let labelAccum = 0;
     let hudAccum = 0;
     let lastPhysicsCameraMode = cameraModeRef.current;
@@ -1086,7 +1097,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     };
 
     const tick = () => {
-      if (disposed) return;
+      if (disposed || runtimePaused) return;
       const dt = Math.min(clock.getDelta(), 0.08);
       const elapsed = clock.elapsedTime;
       let physicsSteppedThisFrame = false;
@@ -1367,10 +1378,64 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       else frameId = requestAnimationFrame(tick);
     };
 
-    tick();
+    const runtimeRegistry = new RuntimeAdapterRegistry();
+    runtimeRegistry.register(createThreeRuntimeAdapter(() => ({
+      onStart: () => { runtimePaused = false; },
+      onPause: () => { runtimePaused = true; cancelAnimationFrame(frameId); clearTimeout(frameId); },
+      onResume: () => { runtimePaused = false; tick(); },
+      onResize,
+      onDispose: () => { runtimePaused = true; },
+    })));
+    const resolution = runtimeRegistry.resolve({
+      target: 'web',
+      requiredCapabilities: ['3d-rendering', 'gltf-assets'],
+      optionalCapabilities: ['bvh-raycast'],
+      preferredAdapterId: 'omini.three.webgl',
+    });
+    const visibilityHandler = () => {
+      if (!runtimeSession) return;
+      if (document.visibilityState === 'hidden') runtimeSession.pause();
+      else runtimeSession.resume();
+    };
+    document.addEventListener('visibilitychange', visibilityHandler);
+    const startRuntime = async () => {
+      if (!resolution.ok) {
+        console.error('No compatible Omini runtime adapter:', resolution);
+        return;
+      }
+      const session = await resolution.adapter.createSession({
+        resolveAsset: async () => null,
+        reportDiagnostic: (level, message) => {
+          if (level === 'error') console.error(message);
+          else if (level === 'warning') console.warn(message);
+        },
+      });
+      if (disposed) { await session.dispose(); return; }
+      runtimeSession = session;
+      const manifest: OminiProjectManifest = {
+        schemaVersion: 1,
+        projectId: 'world-preview',
+        title: 'Omini World Preview',
+        targetProfiles: ['web'],
+        requiredCapabilities: ['3d-rendering', 'gltf-assets'],
+        optionalCapabilities: ['bvh-raycast'],
+      };
+      try {
+        await session.load(manifest);
+        if (disposed) { await session.dispose(); return; }
+        await session.start();
+        if (document.visibilityState === 'hidden') session.pause();
+        else if (!disposed) tick();
+      } catch (error) {
+        console.error('[Omini runtime] World session failed to start.', error);
+      }
+    };
+    void startRuntime();
 
     return () => {
       disposed = true;
+      document.removeEventListener('visibilitychange', visibilityHandler);
+      void runtimeSession?.dispose();
       physicsDisposed = true;
       for (const id of [...assetRuntimeSessions.keys()]) disposeAssetRuntime(id);
       physicsWorld?.dispose();

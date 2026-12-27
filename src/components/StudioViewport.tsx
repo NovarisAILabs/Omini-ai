@@ -18,6 +18,12 @@ import type { ImportedGlbAsset } from '../lib/types';
 import { detectSoftwareGl } from '../engine/proceduralAssets';
 import { gameAudio } from '../engine/audioEngine';
 import { NpcNavigationSystem } from '../engine/npcNavigation';
+import { prepareRaycastAcceleration } from '../engine/threeBvh';
+import { RuntimeAdapterRegistry } from '../engine/runtimeRegistry';
+import { createThreeRuntimeAdapter } from '../engine/threeRuntimeAdapter';
+import { getRenderBudget } from '../engine/renderOptimization';
+import { compactStaticMeshes } from '../engine/threeSceneOptimization';
+import type { RuntimeSession, OminiProjectManifest } from '../engine/runtimeContracts';
 
 interface StudioViewportProps {
   blueprint: GameBlueprint;
@@ -360,6 +366,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareGl();
+    const renderBudget = getRenderBudget(isSoftwareGl ? 'low' : 'high');
     const width = container.clientWidth || 900;
     const height = container.clientHeight || 600;
 
@@ -370,8 +377,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, renderBudget.maxPixelRatio));
+    renderer.shadowMap.enabled = renderBudget.enableShadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setSize(width, height);
     renderer.domElement.style.display = 'block';
@@ -405,7 +412,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     controls.update();
 
     // Post-processing subtle bloom on real GPUs
-    const composer = !isSoftwareGl ? new EffectComposer(renderer) : null;
+    const composer = renderBudget.enablePostProcessing ? new EffectComposer(renderer) : null;
     if (composer) {
       composer.addPass(new RenderPass(scene, camera));
       composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), 0.36, 0.35, 0.88));
@@ -666,6 +673,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
         glbGroup.add(holder);
         loader.load(item.url, (gltf) => {
           const model = gltf.scene;
+          if (gltf.animations.length === 0) compactStaticMeshes(model);
+          prepareRaycastAcceleration(model);
           const box = new THREE.Box3().setFromObject(model);
           const sz = box.getSize(new THREE.Vector3());
           const scale = 3.2 / Math.max(sz.x, sz.y, sz.z, 0.5);
@@ -937,6 +946,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     const clock = new THREE.Clock();
     let frameId = 0;
     let disposed = false;
+    let runtimePaused = false;
+    let runtimeSession: RuntimeSession | null = null;
     let fpsAccum = 0;
     let fpsFrames = 0;
     let lastFps = 60;
@@ -956,7 +967,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     };
 
     const tick = () => {
-      if (disposed) return;
+      if (disposed || runtimePaused) return;
       const tStart = performance.now();
       const dt = Math.min(clock.getDelta(), 0.08);
       const t = clock.elapsedTime;
@@ -1118,10 +1129,65 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       else frameId = requestAnimationFrame(tick);
     };
 
-    tick();
+    const runtimeRegistry = new RuntimeAdapterRegistry();
+    runtimeRegistry.register(createThreeRuntimeAdapter(() => ({
+      onStart: () => { runtimePaused = false; },
+      onPause: () => { runtimePaused = true; cancelAnimationFrame(frameId); clearTimeout(frameId); },
+      onResume: () => { runtimePaused = false; tick(); },
+      onResize,
+      onDispose: () => { runtimePaused = true; },
+      getDiagnostics: () => ({ fps: lastFps, frameTimeMs: lastMs }),
+    })));
+    const resolution = runtimeRegistry.resolve({
+      target: 'web',
+      requiredCapabilities: ['3d-rendering', 'gltf-assets'],
+      optionalCapabilities: ['post-processing', 'bvh-raycast'],
+      preferredAdapterId: 'omini.three.webgl',
+    });
+    const visibilityHandler = () => {
+      if (!runtimeSession) return;
+      if (document.visibilityState === 'hidden') runtimeSession.pause();
+      else runtimeSession.resume();
+    };
+    document.addEventListener('visibilitychange', visibilityHandler);
+    const startRuntime = async () => {
+      if (!resolution.ok) {
+        console.error('No compatible Omini runtime adapter:', resolution);
+        return;
+      }
+      const session = await resolution.adapter.createSession({
+        resolveAsset: async () => null,
+        reportDiagnostic: (level, message) => {
+          if (level === 'error') console.error(message);
+          else if (level === 'warning') console.warn(message);
+        },
+      });
+      if (disposed) { await session.dispose(); return; }
+      runtimeSession = session;
+      const projectManifest: OminiProjectManifest = {
+        schemaVersion: 1,
+        projectId: 'studio-preview',
+        title: 'Omini Studio Preview',
+        targetProfiles: ['web'],
+        requiredCapabilities: ['3d-rendering', 'gltf-assets'],
+        optionalCapabilities: ['post-processing', 'bvh-raycast'],
+      };
+      try {
+        await session.load(projectManifest);
+        if (disposed) { await session.dispose(); return; }
+        await session.start();
+        if (document.visibilityState === 'hidden') session.pause();
+        else if (!disposed) tick();
+      } catch (error) {
+        console.error('[Omini runtime] Studio session failed to start.', error);
+      }
+    };
+    void startRuntime();
 
     return () => {
       disposed = true;
+      document.removeEventListener('visibilitychange', visibilityHandler);
+      void runtimeSession?.dispose();
       physicsBuildId += 1;
       enemyNavigation.clear();
       physicsWorld?.dispose();

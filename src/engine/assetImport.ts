@@ -1,4 +1,5 @@
 import type { AssetLicenseRecord } from './assetProviders';
+import { createAssetProvenance, type AssetProvenance } from './assetProvenance';
 
 export type ImportedAssetFormat = 'glb' | 'gltf' | 'hdr' | 'exr' | 'jpg' | 'png' | 'unknown';
 export type AssetImportStatus = 'catalogued' | 'ready-to-import' | 'imported' | 'processing' | 'failed';
@@ -25,6 +26,7 @@ export interface NormalizedAssetRecord {
     publishedAt?: number;
   };
   importedAt?: string;
+  provenance?: AssetProvenance;
 }
 
 const MAX_ASSET_URL_LENGTH = 2048;
@@ -53,7 +55,7 @@ export function normalizePolyHavenModel(input: {
 }): NormalizedAssetRecord {
   const validDownload = input.download && isTrustedPolyHavenDownload(input.download.url)
     && (!input.download.size || (Number.isFinite(input.download.size) && input.download.size > 0 && input.download.size <= MAX_IMPORT_BYTES));
-  return {
+  const record: NormalizedAssetRecord = {
     id: `polyhaven:${input.id}`,
     providerId: 'polyhaven',
     providerAssetId: input.id,
@@ -87,6 +89,7 @@ export function normalizePolyHavenModel(input: {
       ...(input.publishedAt ? { publishedAt: input.publishedAt } : {}),
     },
   };
+  return { ...record, provenance: createAssetProvenance(record) };
 }
 
 /** Walks the provider's variable file tree without assuming a fixed nesting shape. */
