@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NpcBehaviorMachine } from './npcBehaviorMachine';
 import { createLodPlan, getRenderBudget, groupInstancingCandidates } from './renderOptimization';
-import { validateAssetProvenance } from './assetProvenance';
+import { createAssetProvenance, validateAssetProvenance } from './assetProvenance';
 
 test('NPC machine prioritizes interaction and low-health flee, then detects and attacks', () => {
   const brain = new NpcBehaviorMachine({ attackCooldown: 0.5 });
@@ -48,4 +48,24 @@ test('asset provenance blocks unknown permissions and catches incompatible licen
   assert.equal(validateAssetProvenance({ ...base, license: 'unknown' }).publishable, false);
   assert.equal(validateAssetProvenance({ ...base, license: 'CC-BY-NC', commercialUseAllowed: true }).valid, false);
   assert.equal(validateAssetProvenance({ ...base, license: 'CC-BY-ND', modifications: ['optimized mesh'] }).valid, false);
+});
+
+test('normalized provider imports carry a publication-ready provenance record', () => {
+  const record = {
+    id: 'polyhaven:oak-tree',
+    providerId: 'polyhaven',
+    providerAssetId: 'oak-tree',
+    name: 'Oak Tree',
+    kind: 'model' as const,
+    format: 'glb' as const,
+    sourceUrl: 'https://polyhaven.com/a/oak_tree',
+    downloadUrl: 'https://dl.polyhaven.org/file.glb',
+    license: { spdxId: 'CC0-1.0', name: 'CC0', url: 'https://creativecommons.org/publicdomain/zero/1.0/', commercialUseAllowed: true, redistributionAllowed: true, modificationAllowed: true, verifiedAt: '2026-12-27T00:00:00.000Z' },
+    attributionText: 'Poly Haven',
+    status: 'ready-to-import' as const,
+    metadata: { authors: ['Poly Haven'] },
+  };
+  const provenance = createAssetProvenance(record);
+  assert.equal(provenance.license, 'CC0');
+  assert.equal(validateAssetProvenance(provenance).publishable, true);
 });
