@@ -21,6 +21,8 @@ import { NpcNavigationSystem } from '../engine/npcNavigation';
 import { prepareRaycastAcceleration } from '../engine/threeBvh';
 import { RuntimeAdapterRegistry } from '../engine/runtimeRegistry';
 import { createThreeRuntimeAdapter } from '../engine/threeRuntimeAdapter';
+import { getRenderBudget } from '../engine/renderOptimization';
+import type { RuntimeSession, OminiProjectManifest } from '../engine/runtimeContracts';
 
 interface StudioViewportProps {
   blueprint: GameBlueprint;
@@ -363,6 +365,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareGl();
+    const renderBudget = getRenderBudget(isSoftwareGl ? 'low' : 'high');
     const width = container.clientWidth || 900;
     const height = container.clientHeight || 600;
 
@@ -373,8 +376,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, renderBudget.maxPixelRatio));
+    renderer.shadowMap.enabled = renderBudget.enableShadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setSize(width, height);
     renderer.domElement.style.display = 'block';
@@ -408,7 +411,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     controls.update();
 
     // Post-processing subtle bloom on real GPUs
-    const composer = !isSoftwareGl ? new EffectComposer(renderer) : null;
+    const composer = renderBudget.enablePostProcessing ? new EffectComposer(renderer) : null;
     if (composer) {
       composer.addPass(new RenderPass(scene, camera));
       composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), 0.36, 0.35, 0.88));
@@ -942,7 +945,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     let frameId = 0;
     let disposed = false;
     let runtimePaused = false;
-    let runtimeSession: { load: (project: any) => Promise<void>; start: () => Promise<void> | void; pause: () => void; resume: () => void; dispose: () => Promise<void> | void } | null = null;
+    let runtimeSession: RuntimeSession | null = null;
     let fpsAccum = 0;
     let fpsFrames = 0;
     let lastFps = 60;
@@ -1157,14 +1160,15 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
           else if (level === 'warning') console.warn(message);
         },
       });
-      await runtimeSession.load({
+      const projectManifest: OminiProjectManifest = {
         schemaVersion: 1,
         projectId: 'studio-preview',
         title: 'Omini Studio Preview',
         targetProfiles: ['web'],
         requiredCapabilities: ['3d-rendering', 'gltf-assets'],
         optionalCapabilities: ['post-processing', 'bvh-raycast'],
-      });
+      };
+      await runtimeSession.load(projectManifest);
       await runtimeSession.start();
       if (!disposed) tick();
     };
