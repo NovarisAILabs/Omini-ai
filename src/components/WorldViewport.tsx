@@ -648,6 +648,9 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
       const structureLoader = new GLTFLoader();
       let autoImportsStarted = 0;
+      const compactDevice = window.innerWidth <= 768;
+      const autoImportLimit = compactDevice ? 2 : 4;
+      const autoAssetMaxBytes = compactDevice ? 10 * 1024 * 1024 : 18 * 1024 * 1024;
       for (const structurePlan of assemblyPlan.structures) {
         const s = structurePlan.structure;
         const built = buildWorldStructure(s);
@@ -743,12 +746,12 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         const selectedAsset = structurePlan.selectedAsset;
         if (selectedAsset) {
           attachImportedStructure(selectedAsset);
-        } else if (autoImportsStarted < 4 && (s.assetQuery || s.name)) {
+        } else if (autoImportsStarted < autoImportLimit && (s.assetQuery || s.name)) {
           autoImportsStarted += 1;
           const query = s.assetQuery?.trim() || s.name;
           const controller = new AbortController();
           autoAssetControllers.add(controller);
-          void resolvePolyHavenWorldAsset(query, controller.signal)
+          void resolvePolyHavenWorldAsset(query, controller.signal, autoAssetMaxBytes)
             .then(async (resolved) => {
               if (!resolved) return null;
               if (buildVersion !== worldBuildVersion || built.group.parent !== worldGroup) {
