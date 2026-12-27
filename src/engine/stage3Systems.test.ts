@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { NpcBehaviorMachine } from './npcBehaviorMachine';
+import { createLodPlan, getRenderBudget, groupInstancingCandidates } from './renderOptimization';
+import { validateAssetProvenance } from './assetProvenance';
+
+test('NPC machine prioritizes interaction and low-health flee, then detects and attacks', () => {
+  const brain = new NpcBehaviorMachine({ attackCooldown: 0.5 });
+  assert.equal(brain.update(0.016, { targetVisible: true, targetDistance: 12, healthRatio: 1, heardNoise: false, hasInteractionRequest: false, isAtPatrolPoint: false, attackReady: true }).state, 'chase');
+  assert.equal(brain.update(0.016, { targetVisible: true, targetDistance: 1, healthRatio: 1, heardNoise: false, hasInteractionRequest: false, isAtPatrolPoint: false, attackReady: true }).state, 'attack');
+  assert.equal(brain.update(0.016, { targetVisible: true, targetDistance: 1, healthRatio: 0.1, heardNoise: false, hasInteractionRequest: false, isAtPatrolPoint: false, attackReady: true }).state, 'flee');
+  assert.equal(brain.update(0.016, { targetVisible: false, targetDistance: 30, healthRatio: 1, heardNoise: false, hasInteractionRequest: true, isAtPatrolPoint: false, attackReady: false }).state, 'interact');
+});
+
+test('NPC investigate state expires back to patrol and clamps invalid delta', () => {
+  const brain = new NpcBehaviorMachine({ investigateDuration: 1 });
+  assert.equal(brain.update(0.02, { targetVisible: false, targetDistance: 50, healthRatio: 1, heardNoise: true, hasInteractionRequest: false, isAtPatrolPoint: false, attackReady: false }).state, 'investigate');
+  assert.equal(brain.update(2, { targetVisible: false, targetDistance: 50, healthRatio: 1, heardNoise: false, hasInteractionRequest: false, isAtPatrolPoint: false, attackReady: false }).state, 'patrol');
+  assert.equal(brain.update(Number.NaN, { targetVisible: false, targetDistance: 50, healthRatio: 1, heardNoise: false, hasInteractionRequest: false, isAtPatrolPoint: false, attackReady: false }).state, 'patrol');
+});
+
+test('render budgets adapt quality without changing project requirements', () => {
+  assert.equal(getRenderBudget('low').enablePostProcessing, false);
+  assert.equal(getRenderBudget('high').enablePostProcessing, true);
+  assert.ok(getRenderBudget('low').maxPixelRatio < getRenderBudget('ultra').maxPixelRatio);
+});
+
+test('LOD plan is monotonic and clamps unsafe inputs', () => {
+  const levels = createLodPlan(2, 1);
+  assert.deepEqual(levels.map(level => level.detail), ['high', 'medium', 'low', 'impostor']);
+  assert.ok(levels.every((level, index) => index === 0 || level.distance > levels[index - 1].distance));
+  assert.ok(createLodPlan(-10, 0)[0].distance > 0);
+});
+
+test('instancing only groups compatible repeated static assets', () => {
+  const groups = groupInstancingCandidates([
+    { assetId: 'a', geometryKey: 'tree', materialKey: 'oak' },
+    { assetId: 'b', geometryKey: 'tree', materialKey: 'oak' },
+    { assetId: 'c', geometryKey: 'tree', materialKey: 'pine' },
+    { assetId: 'd', geometryKey: 'tree', materialKey: 'oak', transformKey: 'animated' },
+  ]);
+  assert.deepEqual(groups, [{ key: 'tree::oak', assetIds: ['a', 'b'] }]);
+});
+
+test('asset provenance blocks unknown permissions and catches incompatible license metadata', () => {
+  const base = { assetId: 'tree-1', sourceName: 'Library', sourceUrl: 'https://example.org/tree', license: 'CC0' as const, retrievedAt: '2026-12-27T00:00:00.000Z', commercialUseAllowed: true as const, redistributionAllowed: true as const };
+  assert.equal(validateAssetProvenance(base).publishable, true);
+  assert.equal(validateAssetProvenance({ ...base, license: 'unknown' }).publishable, false);
+  assert.equal(validateAssetProvenance({ ...base, license: 'CC-BY-NC', commercialUseAllowed: true }).valid, false);
+  assert.equal(validateAssetProvenance({ ...base, license: 'CC-BY-ND', modifications: ['optimized mesh'] }).valid, false);
+});
