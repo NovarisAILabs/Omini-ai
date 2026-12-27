@@ -68,7 +68,12 @@ async function readBoundedBlob(response: Response, maxBytes: number, signal?: Ab
   } finally {
     reader.releaseLock();
   }
-  return new Blob(chunks, { type: 'model/gltf-binary' });
+  const parts = chunks.map((chunk) => {
+    const buffer = new ArrayBuffer(chunk.byteLength);
+    new Uint8Array(buffer).set(chunk);
+    return buffer;
+  });
+  return new Blob(parts, { type: 'model/gltf-binary' });
 }
 
 /**
