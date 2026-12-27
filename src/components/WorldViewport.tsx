@@ -746,7 +746,6 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         } else if (autoImportsStarted < 4 && (s.assetQuery || s.name)) {
           autoImportsStarted += 1;
           const query = s.assetQuery?.trim() || s.name;
-          const requestKey = s.id + ':' + query;
           const controller = new AbortController();
           autoAssetControllers.add(controller);
           void resolvePolyHavenWorldAsset(query, controller.signal)
