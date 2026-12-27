@@ -749,7 +749,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           const requestKey = s.id + ':' + query;
           const controller = new AbortController();
           autoAssetControllers.add(controller);
-          const request = resolvePolyHavenWorldAsset(query, controller.signal)
+          void resolvePolyHavenWorldAsset(query, controller.signal)
             .then(async (resolved) => {
               if (!resolved) return null;
               if (buildVersion !== worldBuildVersion || built.group.parent !== worldGroup) {
