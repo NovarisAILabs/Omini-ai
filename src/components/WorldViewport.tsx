@@ -37,6 +37,7 @@ import { AssetRuntimeAdapterRegistry, validateImportedAssetRuntime } from '../en
 import { createWorldAssetRuntimeAdapters } from '../engine/worldAssetRuntimeAdapters';
 import { prepareRaycastAcceleration } from '../engine/threeBvh';
 import { getRenderBudget } from '../engine/renderOptimization';
+import { compactStaticMeshes } from '../engine/threeSceneOptimization';
 
 interface ProjectedLabel {
   id: string;
@@ -890,6 +891,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
         loader.load(item.url, (gltf) => {
           const model = gltf.scene;
+          if (gltf.animations.length === 0) compactStaticMeshes(model);
           prepareRaycastAcceleration(model);
           model.traverse((child) => {
             if ((child as THREE.Mesh).isMesh) {
