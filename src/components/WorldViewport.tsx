@@ -40,6 +40,8 @@ import { getRenderBudget } from '../engine/renderOptimization';
 import { compactStaticMeshes } from '../engine/threeSceneOptimization';
 import { createWorldAssemblyPlan } from '../engine/worldGenerationPipeline';
 import { createWorldEnvironment } from '../engine/worldEnvironment';
+import { resolvePolyHavenWorldAsset } from '../engine/worldAssetAutoResolver';
+import { storeGlbAsset } from '../engine/projectAssetStore';
 import { RuntimeAdapterRegistry } from '../engine/runtimeRegistry';
 import { createThreeRuntimeAdapter } from '../engine/threeRuntimeAdapter';
 import type { RuntimeSession, OminiProjectManifest } from '../engine/runtimeContracts';
@@ -78,6 +80,7 @@ interface WorldViewportProps {
   onSelectNpc: (npcId: string) => void;
   onPlayerMove: (position: [number, number, number], rotationY: number) => void;
   onGameHudUpdate: (hud: GameHudState) => void;
+  onAssetResolved?: (asset: ImportedGlbAsset, blob: Blob) => void;
 }
 
 const _vec3 = new THREE.Vector3();
@@ -124,6 +127,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
   onSelectNpc,
   onPlayerMove,
   onGameHudUpdate,
+  onAssetResolved,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
@@ -311,6 +315,9 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     const propEntries = new Map<string, THREE.Group>();
     const csgEntries = new Map<string, THREE.Group>();
     const glbEntries = new Map<string, THREE.Group>();
+    const autoAssetRequests = new Map<string, Promise<ImportedGlbAsset | null>>();
+    const autoAssetControllers = new Set<AbortController>();
+    let worldBuildVersion = 0;
     let physicsWorld: ImportedAssetPhysicsWorld | null = null;
     let physicsDisposed = false;
     const physicsAssetQueue = new Map<string, { position: [number, number, number]; rotationY: number; descriptor: any }>();
@@ -562,6 +569,11 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     };
 
     const rebuildWorld = (spec: WorldSpec) => {
+      worldBuildVersion += 1;
+      for (const controller of autoAssetControllers) controller.abort();
+      autoAssetControllers.clear();
+      autoAssetRequests.clear();
+      const buildVersion = worldBuildVersion;
       const assemblyPlan = createWorldAssemblyPlan(spec, importedGlbsRef.current);
       scene.userData.ominiWorldAssembly = {
         seed: assemblyPlan.seed,
@@ -638,6 +650,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       worldGroup.add(environmentGroup);
 
       const structureLoader = new GLTFLoader();
+      let autoImportsStarted = 0;
       for (const structurePlan of assemblyPlan.structures) {
         const s = structurePlan.structure;
         const built = buildWorldStructure(s);
@@ -651,9 +664,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         addContactShadow(worldGroup, s.scale * 1.65, s.position[0], gy, s.position[2]);
 
         // Prefer a matching imported library model; keep the procedural build as a safe fallback.
-        const selectedAsset = structurePlan.selectedAsset;
-        if (selectedAsset) {
-          structureLoader.load(selectedAsset.url, (gltf) => {
+        const attachImportedStructure = (asset: ImportedGlbAsset) => {
+          structureLoader.load(asset.url, (gltf) => {
             if (built.group.parent !== worldGroup) {
               gltf.scene.traverse((node) => {
                 const mesh = node as THREE.Mesh;
@@ -686,8 +698,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
             const importedSize = importedBounds.getSize(new THREE.Vector3());
             const assetRuntime = analyzeImportedAssetRuntime(
               model,
-              selectedAsset.name,
-              { category: selectedAsset.source?.category || '', tags: selectedAsset.source?.tags || [] },
+              asset.name,
+              { category: asset.source?.category || '', tags: asset.source?.tags || [] },
               gltf.animations.map((clip) => clip.name),
             );
             const { evidence, understanding, plan: runtimePlan } = assetRuntime;
@@ -730,6 +742,43 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           }, undefined, (error) => {
             console.warn('[World assets] Imported model failed to load; keeping procedural fallback.', error);
           });
+        };
+        const selectedAsset = structurePlan.selectedAsset;
+        if (selectedAsset) {
+          attachImportedStructure(selectedAsset);
+        } else if (autoImportsStarted < 4 && (s.assetQuery || s.name)) {
+          autoImportsStarted += 1;
+          const query = s.assetQuery?.trim() || s.name;
+          const requestKey = s.id + ':' + query;
+          const controller = new AbortController();
+          autoAssetControllers.add(controller);
+          const request = resolvePolyHavenWorldAsset(query, controller.signal)
+            .then(async (resolved) => {
+              if (!resolved) return null;
+              if (buildVersion !== worldBuildVersion || built.group.parent !== worldGroup) {
+                URL.revokeObjectURL(resolved.asset.url);
+                return null;
+              }
+              try {
+                await storeGlbAsset(resolved.asset, resolved.blob);
+              } catch (error) {
+                console.warn('[World assets] Auto-resolved model could not be persisted locally.', error);
+              }
+              onAssetResolved?.(resolved.asset, resolved.blob);
+              attachImportedStructure(resolved.asset);
+              return resolved.asset;
+            })
+            .catch((error) => {
+              if (!(error instanceof DOMException && error.name === 'AbortError')) {
+                console.warn('[World assets] Could not auto-resolve "' + query + '"; using procedural fallback.', error);
+              }
+              return null;
+            })
+            .finally(() => {
+              autoAssetControllers.delete(controller);
+              autoAssetRequests.delete(requestKey);
+            });
+          autoAssetRequests.set(requestKey, request);
         }
       }
 
@@ -1369,6 +1418,9 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
     return () => {
       disposed = true;
+      for (const controller of autoAssetControllers) controller.abort();
+      autoAssetControllers.clear();
+      autoAssetRequests.clear();
       document.removeEventListener('visibilitychange', visibilityHandler);
       void runtimeSession?.dispose();
       physicsDisposed = true;
