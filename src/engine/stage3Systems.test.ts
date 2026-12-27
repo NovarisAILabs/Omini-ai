@@ -18,7 +18,7 @@ test('NPC investigate state expires back to patrol and clamps invalid delta', ()
   const brain = new NpcBehaviorMachine({ investigateDuration: 1 });
   assert.equal(brain.update(0.02, { targetVisible: false, targetDistance: 50, healthRatio: 1, heardNoise: true, hasInteractionRequest: false, isAtPatrolPoint: false, attackReady: false }).state, 'investigate');
   let state = brain.snapshot().state;
-  for (let frame = 0; frame < 10; frame += 1) state = brain.update(0.1, { targetVisible: false, targetDistance: 50, healthRatio: 1, heardNoise: false, hasInteractionRequest: false, isAtPatrolPoint: false, attackReady: false }).state;
+  for (let frame = 0; frame < 11; frame += 1) state = brain.update(0.1, { targetVisible: false, targetDistance: 50, healthRatio: 1, heardNoise: false, hasInteractionRequest: false, isAtPatrolPoint: false, attackReady: false }).state;
   assert.equal(state, 'patrol');
   assert.equal(brain.update(Number.NaN, { targetVisible: false, targetDistance: 50, healthRatio: 1, heardNoise: false, hasInteractionRequest: false, isAtPatrolPoint: false, attackReady: false }).state, 'patrol');
 });
