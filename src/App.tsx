@@ -45,12 +45,13 @@ import {
   type StudioServiceStatus,
   type ViewportTool,
 } from './lib/studioTypes';
-import type { CsgRecipe, ImportedAssetSource, ImportedGlbAsset } from './lib/types';
+import type { CsgRecipe, ImportedAssetSource, ImportedGlbAsset, WorldSpec } from './lib/types';
 import { listStoredGlbAssets, storeGlbAsset } from './engine/projectAssetStore';
 import { DEFAULT_CYBERPUNK_GAME, PROMPT_IDEAS } from './lib/defaultCyberpunkGame';
 import { downloadStandaloneGame } from './lib/exportGame';
 import { gameAudio } from './engine/audioEngine';
 import { StudioViewport } from './components/StudioViewport';
+import { WorldViewport } from './components/WorldViewport';
 import { StudioDrawers } from './components/StudioDrawers';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BrainBuilderPanel } from './components/BrainBuilderPanel';
@@ -103,6 +104,13 @@ function OmniverseStudioApp() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [brainOpen, setBrainOpen] = useState(false);
+  const [worldBuilderOpen, setWorldBuilderOpen] = useState(false);
+  const [worldPrompt, setWorldPrompt] = useState('A vast arctic frontier with frozen pine forests, an ancient watchtower, a ruined observatory and a hidden settlement');
+  const [worldGenerating, setWorldGenerating] = useState(false);
+  const [worldError, setWorldError] = useState<string | null>(null);
+  const [generatedWorld, setGeneratedWorld] = useState<WorldSpec | null>(null);
+  const [worldMode, setWorldMode] = useState(false);
+  const [selectedWorldNpcId, setSelectedWorldNpcId] = useState<string | null>(null);
 
   const [playMode, setPlayMode] = useState(false);
   const [viewportTool, setViewportTool] = useState<ViewportTool>('orbit');
@@ -164,12 +172,27 @@ function OmniverseStudioApp() {
     setToast(msg);
     window.setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 3400);
   }, []);
+  
+  const handleWorldAssetResolved = useCallback((asset: ImportedGlbAsset, blob: Blob) => {
+    setImportedGlbs((current) => current.some((entry) => entry.id === asset.id) ? current : [...current, asset]);
+    storeGlbAsset(asset, blob).catch((error) => {
+      console.warn('[World assets] Could not persist auto-resolved model in this browser.', error);
+      showToast('World asset loaded for this session; local browser storage was unavailable.');
+    });
+    setLogs((current) => [{ id: 'world-asset-' + asset.id, kind: 'building', label: 'World asset', value: asset.name }, ...current.slice(0, 5)]);
+  }, [showToast]);
+
 
   useEffect(() => {
     let active = true;
     listStoredGlbAssets().then((records) => {
       if (!active) return;
-      setImportedGlbs(records.map(({ asset, blob }) => ({ ...asset, url: URL.createObjectURL(blob) })));
+      const restored = records.map(({ asset, blob }) => ({ ...asset, url: URL.createObjectURL(blob) }));
+      setImportedGlbs((current) => {
+        const byId = new Map(restored.map((asset) => [asset.id, asset]));
+        current.forEach((asset) => byId.set(asset.id, asset));
+        return [...byId.values()];
+      });
     }).catch((error) => {
       console.warn('[Assets] Could not restore locally stored GLB assets.', error);
     });
@@ -240,6 +263,41 @@ function OmniverseStudioApp() {
       setGenerating(false);
     }
   };
+  
+  const handleGenerateWorld = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const targetPrompt = worldPrompt.trim();
+    if (targetPrompt.length < 3) {
+      setWorldError('Describe the world you want to build (at least 3 characters).');
+      return;
+    }
+    setWorldGenerating(true);
+    setWorldError(null);
+    try {
+      const response = await fetch('/api/agents/generate-world', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: targetPrompt }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'World generation failed.');
+      if (!data.world || !Array.isArray(data.world.structures) || !Array.isArray(data.world.npcs)) {
+        throw new Error('The world generator returned an incomplete world specification.');
+      }
+      setGeneratedWorld(data.world as WorldSpec);
+      setSelectedWorldNpcId(null);
+      setWorldMode(true);
+      setPlayMode(false);
+      setViewportTool('orbit');
+      setResetSignal((current) => current + 1);
+      showToast('Built "' + data.world.title + '" with terrain, landmarks and biome-aware assets.');
+    } catch (error) {
+      setWorldError(error instanceof Error ? error.message : 'World generation failed.');
+    } finally {
+      setWorldGenerating(false);
+    }
+  };
+
 
   const handleSpawnPreset = (preset: AssetPresetItem) => {
     const xOffset = (Math.random() - 0.5) * 8;
@@ -472,6 +530,18 @@ function OmniverseStudioApp() {
 
           <button
             type="button"
+            onClick={() => {
+              setWorldBuilderOpen(true);
+              if (generatedWorld) setWorldMode(true);
+            }}
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${worldMode ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200' : 'border-white/10 bg-[#1c2231] text-slate-300 hover:border-emerald-400/40 hover:text-white'}`}
+          >
+            <Mountain className="h-3.5 w-3.5" />
+            {worldMode ? 'World Preview' : 'World Builder'}
+          </button>
+
+          <button
+            type="button"
             onClick={handleExportGame}
             className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-white/12 bg-[#1c2231] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-cyan-400/50 hover:text-white"
           >
@@ -525,6 +595,44 @@ function OmniverseStudioApp() {
               {generating ? 'GENERATING WORLD…' : 'GENERATE GAME'}
             </button>
           </form>
+
+          <div className="rounded-lg border border-white/8 bg-[#101522] p-3">
+            <button
+              type="button"
+              onClick={() => setWorldBuilderOpen((open) => !open)}
+              className="flex w-full items-center justify-between gap-2 text-left text-xs font-semibold text-slate-100"
+              aria-expanded={worldBuilderOpen}
+            >
+              <span className="flex items-center gap-2"><Mountain className="h-3.5 w-3.5 text-emerald-300" /> World & Environment Generator</span>
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${worldBuilderOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {worldBuilderOpen && (
+              <form onSubmit={handleGenerateWorld} className="mt-3 space-y-2.5">
+                <textarea
+                  value={worldPrompt}
+                  onChange={(event) => setWorldPrompt(event.target.value)}
+                  rows={4}
+                  maxLength={600}
+                  placeholder="Describe the world, biome, landmarks, atmosphere and places to explore…"
+                  className="w-full resize-none rounded-lg border border-white/10 bg-[#1c2130] p-3 text-xs leading-relaxed text-white placeholder-slate-400 focus:border-emerald-400 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={worldGenerating}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-500 px-4 py-2.5 text-xs font-bold tracking-wide text-white transition-all hover:brightness-110 disabled:opacity-60"
+                >
+                  {worldGenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mountain className="h-4 w-4" />}
+                  {worldGenerating ? 'ASSEMBLING WORLD…' : 'GENERATE FULL WORLD'}
+                </button>
+                {worldError && <p className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-2 text-[11px] text-rose-200">{worldError}</p>}
+                {generatedWorld && (
+                  <button type="button" onClick={() => setWorldMode(true)} className="w-full rounded-md border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[11px] font-medium text-emerald-200">
+                    Open last generated world: {generatedWorld.title}
+                  </button>
+                )}
+              </form>
+            )}
+          </div>
 
           {/* Quick Idea Chips */}
           <div className="flex flex-wrap gap-1.5">
@@ -628,7 +736,34 @@ function OmniverseStudioApp() {
 
         {/* CENTER VIEWPORT: Interactive 3D WebGL Canvas */}
         <main className="relative min-w-0 flex-1 overflow-hidden rounded-xl border border-white/10 bg-[#0d1017] shadow-2xl">
-          <StudioViewport
+          {worldMode && generatedWorld ? (
+            <WorldViewport
+              world={generatedWorld}
+              cameraMode={viewportTool === 'orbit' ? 'orbit' : viewportTool === 'fly' ? 'fly' : 'walk'}
+              lightingPreset="zenith"
+              remotePlayers={[]}
+              spawnedProps={[]}
+              csgProps={[]}
+              importedGlbs={importedGlbs}
+              hdriUrl={blueprint.appliedHdriUrl || null}
+              groundTextureUrl={groundTextureUrl}
+              playMode={playMode}
+              gameResetToken={resetSignal}
+              selectedNpcId={selectedWorldNpcId}
+              onSelectNpc={setSelectedWorldNpcId}
+              onPlayerMove={(position, rotationY) => setStats((current) => ({ ...current, playerPos: position, playerYaw: rotationY }))}
+              onGameHudUpdate={(hud) => setStats((current) => ({
+                ...current,
+                hp: hud.health,
+                maxHp: hud.maxHealth,
+                score: hud.score,
+                enemiesRemaining: Math.max(0, hud.totalDrones - hud.dronesDestroyed),
+                totalEnemies: hud.totalDrones,
+              }))}
+              onAssetResolved={handleWorldAssetResolved}
+            />
+          ) : (
+            <StudioViewport
             blueprint={blueprint}
             playMode={playMode}
             viewportTool={viewportTool}
@@ -642,7 +777,15 @@ function OmniverseStudioApp() {
             resetSignal={resetSignal}
             onStatsUpdate={setStats}
           />
+          )}
 
+          {worldMode && generatedWorld && (
+            <button type="button" onClick={() => { setWorldMode(false); setPlayMode(false); }} className="absolute right-4 top-4 z-20 rounded-lg border border-white/15 bg-[#111827]/85 px-3 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur hover:border-white/30">
+              Return to Game Studio
+            </button>
+          )}
+
+          {!worldMode && <>
           {/* Top-Left In-Game HUD Overlay (HP, Shield, Ammo) */}
           <div className="pointer-events-none absolute left-4 top-4 z-10 w-52 space-y-1.5 rounded-lg border border-white/10 bg-[#0c1019]/75 p-2.5 backdrop-blur-md">
             <div>
@@ -814,6 +957,7 @@ function OmniverseStudioApp() {
               onClose={() => setDrawer('none')}
             />
           )}
+          </>}
         </main>
 
         {/* RIGHT SIDEBAR: Game Settings & Inspector */}

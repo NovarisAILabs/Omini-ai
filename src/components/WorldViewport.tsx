@@ -38,6 +38,9 @@ import { createWorldAssetRuntimeAdapters } from '../engine/worldAssetRuntimeAdap
 import { prepareRaycastAcceleration } from '../engine/threeBvh';
 import { getRenderBudget } from '../engine/renderOptimization';
 import { compactStaticMeshes } from '../engine/threeSceneOptimization';
+import { createWorldAssemblyPlan } from '../engine/worldGenerationPipeline';
+import { createWorldEnvironment } from '../engine/worldEnvironment';
+import { resolvePolyHavenWorldAsset } from '../engine/worldAssetAutoResolver';
 import { RuntimeAdapterRegistry } from '../engine/runtimeRegistry';
 import { createThreeRuntimeAdapter } from '../engine/threeRuntimeAdapter';
 import type { RuntimeSession, OminiProjectManifest } from '../engine/runtimeContracts';
@@ -76,6 +79,7 @@ interface WorldViewportProps {
   onSelectNpc: (npcId: string) => void;
   onPlayerMove: (position: [number, number, number], rotationY: number) => void;
   onGameHudUpdate: (hud: GameHudState) => void;
+  onAssetResolved?: (asset: ImportedGlbAsset, blob: Blob) => void;
 }
 
 const _vec3 = new THREE.Vector3();
@@ -122,6 +126,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
   onSelectNpc,
   onPlayerMove,
   onGameHudUpdate,
+  onAssetResolved,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
@@ -309,6 +314,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     const propEntries = new Map<string, THREE.Group>();
     const csgEntries = new Map<string, THREE.Group>();
     const glbEntries = new Map<string, THREE.Group>();
+    const autoAssetControllers = new Set<AbortController>();
+    let worldBuildVersion = 0;
     let physicsWorld: ImportedAssetPhysicsWorld | null = null;
     let physicsDisposed = false;
     const physicsAssetQueue = new Map<string, { position: [number, number, number]; rotationY: number; descriptor: any }>();
@@ -560,6 +567,17 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     };
 
     const rebuildWorld = (spec: WorldSpec) => {
+      worldBuildVersion += 1;
+      for (const controller of autoAssetControllers) controller.abort();
+      autoAssetControllers.clear();
+      const buildVersion = worldBuildVersion;
+      const assemblyPlan = createWorldAssemblyPlan(spec, importedGlbsRef.current);
+      scene.userData.ominiWorldAssembly = {
+        seed: assemblyPlan.seed,
+        biome: assemblyPlan.biome,
+        assetRequests: assemblyPlan.assetRequests,
+        validation: assemblyPlan.validation,
+      };
       for (const id of [...assetRuntimeSessions.keys()]) {
         if (id.startsWith('structure:')) disposeAssetRuntime(id);
       }
@@ -576,11 +594,11 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       npcEntries.clear();
       raycastTargets.length = 0;
 
-      const terrainGeo = new THREE.PlaneGeometry(165, 165, 92, 92);
+      const terrainGeo = new THREE.PlaneGeometry(assemblyPlan.terrain.size, assemblyPlan.terrain.size, assemblyPlan.terrain.segments, assemblyPlan.terrain.segments);
       terrainGeo.rotateX(-Math.PI / 2);
       const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < posAttr.count; i++) {
-        posAttr.setY(i, groundHeightAt(posAttr.getX(i), posAttr.getZ(i), spec.terrainAmplitude, spec.terrainFrequency));
+        posAttr.setY(i, groundHeightAt(posAttr.getX(i), posAttr.getZ(i), assemblyPlan.terrain.amplitude, assemblyPlan.terrain.frequency));
       }
       terrainGeo.computeVertexNormals();
       const terrainTex = createTerrainTexture(spec.groundColor, spec.secondaryGroundColor, maxAniso);
@@ -625,90 +643,19 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         worldGroup.add(water);
       }
 
-      const rockCount = Math.max(12, spec.rockCount);
-      const rockInst = new THREE.InstancedMesh(
-        new THREE.DodecahedronGeometry(0.95, 1),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.08 }),
-        rockCount,
-      );
-      rockInst.castShadow = !isSoftwareGl;
-      rockInst.receiveShadow = true;
-      const baseRockColor = new THREE.Color(spec.rockColor);
-      const dummy = new THREE.Object3D();
-      const tint = new THREE.Color();
-
-      for (let i = 0; i < rockCount; i++) {
-        const angle = (i / rockCount) * Math.PI * 2 + i * 0.618;
-        const radius = 13 + ((i * 7.13) % 40);
-        const rx = Math.cos(angle) * radius;
-        const rz = Math.sin(angle) * radius;
-        const ry = groundHeightAt(rx, rz, spec.terrainAmplitude, spec.terrainFrequency);
-        const s = 0.65 + ((i * 19.3) % 100) / 55;
-        dummy.position.set(rx, ry + s * 0.35, rz);
-        dummy.rotation.set((i * 1.1) % 3, (i * 2.3) % 6, (i * 0.7) % 2);
-        dummy.scale.set(s * 1.25, s * 0.78, s * 1.1);
-        dummy.updateMatrix();
-        rockInst.setMatrixAt(i, dummy.matrix);
-        tint.copy(baseRockColor).offsetHSL(0, 0, ((i % 5) - 2) * 0.035);
-        rockInst.setColorAt(i, tint);
-      }
-      rockInst.instanceMatrix.needsUpdate = true;
-      if (rockInst.instanceColor) rockInst.instanceColor.needsUpdate = true;
-      rockInst.computeBoundingSphere();
-      worldGroup.add(rockInst);
-
-      if (spec.foliageCount > 0) {
-        const count = spec.foliageCount;
-        const trunks = new THREE.InstancedMesh(
-          new THREE.CylinderGeometry(0.18, 0.28, 2.2, 8),
-          new THREE.MeshStandardMaterial({ color: '#473628', roughness: 0.94, metalness: 0.02 }),
-          count,
-        );
-        const leaves = new THREE.InstancedMesh(
-          new THREE.ConeGeometry(1.4, 3.8, 7),
-          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.04 }),
-          count,
-        );
-        const baseLeaf = new THREE.Color(spec.foliageColor);
-        trunks.castShadow = !isSoftwareGl;
-        leaves.castShadow = !isSoftwareGl;
-
-        for (let i = 0; i < count; i++) {
-          const angle = i * 2.39996;
-          const radius = 15 + ((i * 5.3) % 36);
-          const tx = Math.cos(angle) * radius;
-          const tz = Math.sin(angle) * radius;
-          const ty = groundHeightAt(tx, tz, spec.terrainAmplitude, spec.terrainFrequency);
-          const sc = 0.85 + ((i * 3.7) % 10) * 0.06;
-
-          dummy.position.set(tx, ty + 1.0 * sc, tz);
-          dummy.rotation.set(0, angle, 0);
-          dummy.scale.set(sc, sc, sc);
-          dummy.updateMatrix();
-          trunks.setMatrixAt(i, dummy.matrix);
-
-          dummy.position.set(tx, ty + 3.2 * sc, tz);
-          dummy.scale.set(sc, sc, sc);
-          dummy.updateMatrix();
-          leaves.setMatrixAt(i, dummy.matrix);
-
-          tint.copy(baseLeaf).offsetHSL(((i % 3) - 1) * 0.02, 0, ((i % 4) - 1.5) * 0.03);
-          leaves.setColorAt(i, tint);
-        }
-        trunks.instanceMatrix.needsUpdate = true;
-        leaves.instanceMatrix.needsUpdate = true;
-        if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
-        trunks.computeBoundingSphere();
-        leaves.computeBoundingSphere();
-        worldGroup.add(trunks, leaves);
-      }
+      const environmentGroup = createWorldEnvironment(assemblyPlan, spec.rockColor, spec.foliageColor);
+      worldGroup.add(environmentGroup);
 
       const structureLoader = new GLTFLoader();
-      for (const s of spec.structures) {
+      let autoImportsStarted = 0;
+      const compactDevice = window.innerWidth <= 768;
+      const autoImportLimit = compactDevice ? 2 : 4;
+      const autoAssetMaxBytes = compactDevice ? 10 * 1024 * 1024 : 18 * 1024 * 1024;
+      for (const structurePlan of assemblyPlan.structures) {
+        const s = structurePlan.structure;
         const built = buildWorldStructure(s);
-        const gy = groundHeightAt(s.position[0], s.position[2], spec.terrainAmplitude, spec.terrainFrequency);
-        const isFloating = s.archetype === 'monolith' && s.position[1] > 1.5;
-        const y = isFloating ? gy + s.position[1] : gy;
+        const gy = structurePlan.groundY;
+        const y = structurePlan.floating ? gy + s.position[1] : gy;
         built.group.position.set(s.position[0], y, s.position[2]);
         built.group.rotation.y = s.rotationY;
         built.group.scale.setScalar(s.scale);
@@ -717,9 +664,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
         addContactShadow(worldGroup, s.scale * 1.65, s.position[0], gy, s.position[2]);
 
         // Prefer a matching imported library model; keep the procedural build as a safe fallback.
-        const selectedAsset = resolveWorldStructureAsset(s, importedGlbsRef.current);
-        if (selectedAsset) {
-          structureLoader.load(selectedAsset.url, (gltf) => {
+        const attachImportedStructure = (asset: ImportedGlbAsset) => {
+          structureLoader.load(asset.url, (gltf) => {
             if (built.group.parent !== worldGroup) {
               gltf.scene.traverse((node) => {
                 const mesh = node as THREE.Mesh;
@@ -752,8 +698,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
             const importedSize = importedBounds.getSize(new THREE.Vector3());
             const assetRuntime = analyzeImportedAssetRuntime(
               model,
-              selectedAsset.name,
-              { category: selectedAsset.source?.category || '', tags: selectedAsset.source?.tags || [] },
+              asset.name,
+              { category: asset.source?.category || '', tags: asset.source?.tags || [] },
               gltf.animations.map((clip) => clip.name),
             );
             const { evidence, understanding, plan: runtimePlan } = assetRuntime;
@@ -796,6 +742,35 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
           }, undefined, (error) => {
             console.warn('[World assets] Imported model failed to load; keeping procedural fallback.', error);
           });
+        };
+        const selectedAsset = structurePlan.selectedAsset;
+        if (selectedAsset) {
+          attachImportedStructure(selectedAsset);
+        } else if (autoImportsStarted < autoImportLimit && (s.assetQuery || s.name)) {
+          autoImportsStarted += 1;
+          const query = s.assetQuery?.trim() || s.name;
+          const controller = new AbortController();
+          autoAssetControllers.add(controller);
+          void resolvePolyHavenWorldAsset(query, controller.signal, autoAssetMaxBytes)
+            .then(async (resolved) => {
+              if (!resolved) return null;
+              if (buildVersion !== worldBuildVersion || built.group.parent !== worldGroup) {
+                URL.revokeObjectURL(resolved.asset.url);
+                return null;
+              }
+              onAssetResolved?.(resolved.asset, resolved.blob);
+              attachImportedStructure(resolved.asset);
+              return resolved.asset;
+            })
+            .catch((error) => {
+              if (!(error instanceof DOMException && error.name === 'AbortError')) {
+                console.warn('[World assets] Could not auto-resolve "' + query + '"; using procedural fallback.', error);
+              }
+              return null;
+            })
+            .finally(() => {
+              autoAssetControllers.delete(controller);
+            });
         }
       }
 
@@ -806,7 +781,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
       for (const npc of spec.npcs) {
         const { group, speakingRing } = buildCharacterModel(npc.armorColor, npc.accentColor, true);
-        const ny = groundHeightAt(npc.position[0], npc.position[2], spec.terrainAmplitude, spec.terrainFrequency);
+        const ny = assemblyPlan.npcGroundPositions.find(entry => entry.npcId === npc.id)?.position[1]
+          ?? groundHeightAt(npc.position[0], npc.position[2], spec.terrainAmplitude, spec.terrainFrequency);
         group.position.set(npc.position[0], ny, npc.position[2]);
         group.lookAt(0, ny, 14);
         const hitMesh = new THREE.Mesh(
@@ -1434,6 +1410,8 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
 
     return () => {
       disposed = true;
+      for (const controller of autoAssetControllers) controller.abort();
+      autoAssetControllers.clear();
       document.removeEventListener('visibilitychange', visibilityHandler);
       void runtimeSession?.dispose();
       physicsDisposed = true;
