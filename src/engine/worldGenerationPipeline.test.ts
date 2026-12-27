@@ -79,3 +79,17 @@ test('placement counts are bounded and warnings explain density reductions', () 
   assert.ok(plan.foliage.length <= 100);
   assert.ok(plan.validation.warnings.length >= 0);
 });
+
+test('landmarks receive deterministic terrain-following paths from the player entry point', () => {
+  const spec = world();
+  const first = createWorldAssemblyPlan(spec);
+  const second = createWorldAssemblyPlan(spec);
+  assert.equal(first.paths.length, 2);
+  assert.deepEqual(first.paths, second.paths);
+  for (const path of first.paths) {
+    assert.equal(path.points.length, 3);
+    for (const [x, y, z] of path.points) {
+      assert.ok(Math.abs(y - (sampleWorldHeight(x, z, spec.terrainAmplitude, spec.terrainFrequency) + 0.08)) < 1e-9);
+    }
+  }
+});
