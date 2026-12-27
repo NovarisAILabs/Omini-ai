@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NpcBehaviorMachine } from './npcBehaviorMachine';
 import { createLodPlan, getRenderBudget, groupInstancingCandidates } from './renderOptimization';
+import * as THREE from 'three';
+import { compactStaticMeshes, createThreeLod } from './threeSceneOptimization';
 import { createAssetProvenance, validateAssetProvenance } from './assetProvenance';
 
 test('NPC machine prioritizes interaction and low-health flee, then detects and attacks', () => {
@@ -70,4 +72,29 @@ test('normalized provider imports carry a publication-ready provenance record', 
   const provenance = createAssetProvenance(record);
   assert.equal(provenance.license, 'CC0');
   assert.equal(validateAssetProvenance(provenance).publishable, true);
+});
+
+test('static mesh compaction creates a real InstancedMesh for repeated compatible geometry', () => {
+  const root = new THREE.Group();
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  const material = new THREE.MeshStandardMaterial();
+  for (let i = 0; i < 3; i += 1) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(i * 2, 0, 0);
+    root.add(mesh);
+  }
+  const result = compactStaticMeshes(root, 3);
+  assert.deepEqual(result, { batches: 1, instancedMeshes: 3, sourceMeshesRemoved: 3 });
+  assert.equal(root.children.length, 1);
+  assert.equal((root.children[0] as THREE.InstancedMesh).isInstancedMesh, true);
+  assert.equal((root.children[0] as THREE.InstancedMesh).count, 3);
+});
+
+test('authored LOD variants become a real THREE.LOD and missing variants are not fabricated', () => {
+  const high = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  const low = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshBasicMaterial());
+  const lod = createThreeLod([{ object: high, distance: 0, detail: 'high' }, { object: low, distance: 40, detail: 'low' }], 1);
+  assert.ok(lod instanceof THREE.LOD);
+  assert.equal(lod.levels.length, 2);
+  assert.equal(createThreeLod([{ object: high, distance: 0, detail: 'high' }], 1), null);
 });
