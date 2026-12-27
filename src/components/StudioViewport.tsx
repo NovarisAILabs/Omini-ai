@@ -1155,13 +1155,15 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
         console.error('No compatible Omini runtime adapter:', resolution);
         return;
       }
-      runtimeSession = await resolution.adapter.createSession({
+      const session = await resolution.adapter.createSession({
         resolveAsset: async () => null,
         reportDiagnostic: (level, message) => {
           if (level === 'error') console.error(message);
           else if (level === 'warning') console.warn(message);
         },
       });
+      if (disposed) { await session.dispose(); return; }
+      runtimeSession = session;
       const projectManifest: OminiProjectManifest = {
         schemaVersion: 1,
         projectId: 'studio-preview',
@@ -1170,9 +1172,15 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
         requiredCapabilities: ['3d-rendering', 'gltf-assets'],
         optionalCapabilities: ['post-processing', 'bvh-raycast'],
       };
-      await runtimeSession.load(projectManifest);
-      await runtimeSession.start();
-      if (!disposed) tick();
+      try {
+        await session.load(projectManifest);
+        if (disposed) { await session.dispose(); return; }
+        await session.start();
+        if (document.visibilityState === 'hidden') session.pause();
+        else if (!disposed) tick();
+      } catch (error) {
+        console.error('[Omini runtime] Studio session failed to start.', error);
+      }
     };
     void startRuntime();
 
