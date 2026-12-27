@@ -36,6 +36,27 @@ export function createWorldEnvironment(
   foliageColor: string,
 ): THREE.Group {
   const root = new THREE.Group();
+  const pathColors: Record<WorldAssemblyPlan['biome'], string> = {
+    citadel: '#77736b', arctic: '#a8c4d4', desert: '#b99a67',
+    volcanic: '#51443f', forest: '#5e6650', orbital: '#637b91',
+  };
+  const pathMaterial = new THREE.MeshStandardMaterial({
+    color: pathColors[plan.biome] || '#77736b',
+    roughness: 0.94,
+    metalness: 0.02,
+  });
+  for (const pathPlan of plan.paths) {
+    const curve = new THREE.CatmullRomCurve3(
+      pathPlan.points.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
+      false,
+      'centripetal',
+    );
+    const pathMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 0.32, 5, false), pathMaterial);
+    pathMesh.name = pathPlan.id;
+    pathMesh.receiveShadow = true;
+    pathMesh.userData.ominiGeneratedPath = true;
+    root.add(pathMesh);
+  }
   root.name = 'omini-generated-environment';
   root.userData.ominiWorldSeed = plan.seed;
   root.userData.ominiBiome = plan.biome;
