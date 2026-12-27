@@ -8,6 +8,7 @@ Turn a natural-language world request into a deterministic, assembled environmen
 - **Deterministic assembly plan:** `createWorldAssemblyPlan` converts a world spec into terrain parameters, landmark placements, NPC ground positions, environment scatter, asset requests and validation diagnostics. The seed is derived from the prompt/title/biome, so the same spec rebuilds the same environment.
 - **Terrain consistency:** terrain dimensions, tessellation, height sampling and landmark/NPC grounding use one assembly plan and the same height function.
 - **Biome-aware environments:** forest/citadel, arctic, desert, volcanic and orbital profiles select different foliage forms; rocks and foliage are rendered with real `THREE.InstancedMesh` batches.
+- **Landmark paths:** the assembly plan generates deterministic, terrain-following trails from the player entry point to generated landmarks; the preview renders them as lightweight tube meshes.
 - **Placement safety:** environment scatter avoids the player spawn region, NPC locations, and landmark footprints. Placement counts and imported model sizes are bounded.
 - **Real asset resolution:** the assembly plan first matches the user's local/imported asset library. Up to four unresolved landmarks per generated world can then be searched against the live Poly Haven model catalogue.
 - **Licence-aware import:** auto-resolved models must be verified CC0-1.0 with modification, commercial-use and redistribution permission. Only GLB models are accepted.
