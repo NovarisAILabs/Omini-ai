@@ -187,7 +187,12 @@ function OmniverseStudioApp() {
     let active = true;
     listStoredGlbAssets().then((records) => {
       if (!active) return;
-      setImportedGlbs(records.map(({ asset, blob }) => ({ ...asset, url: URL.createObjectURL(blob) })));
+      const restored = records.map(({ asset, blob }) => ({ ...asset, url: URL.createObjectURL(blob) }));
+      setImportedGlbs((current) => {
+        const byId = new Map(restored.map((asset) => [asset.id, asset]));
+        current.forEach((asset) => byId.set(asset.id, asset));
+        return [...byId.values()];
+      });
     }).catch((error) => {
       console.warn('[Assets] Could not restore locally stored GLB assets.', error);
     });
