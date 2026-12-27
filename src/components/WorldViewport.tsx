@@ -758,7 +758,6 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
                 URL.revokeObjectURL(resolved.asset.url);
                 return null;
               }
-              try {
               onAssetResolved?.(resolved.asset, resolved.blob);
               attachImportedStructure(resolved.asset);
               return resolved.asset;
