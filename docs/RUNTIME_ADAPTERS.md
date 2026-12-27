@@ -4,7 +4,7 @@
 
 Omini projects must not be permanently coupled to one rendering engine. The runtime adapter contract is the boundary between the portable Omini project model and a concrete engine implementation.
 
-Stage 2 introduces the engine-neutral contracts and capability-based registry. It does not yet migrate the existing Three.js viewports or claim PlayCanvas support.
+Stage 2 introduces the engine-neutral contracts and capability-based registry. Stage 3 adds the first concrete Three.js adapter and routes both existing viewports through its lifecycle. PlayCanvas support is not claimed.
 
 ## Implemented contracts
 
@@ -19,14 +19,14 @@ Stage 2 introduces the engine-neutral contracts and capability-based registry. I
 
 The existing app uses Three.js directly in `StudioViewport` and `WorldViewport`. Physics and imported asset runtime systems also use Three.js objects. Those working systems are retained.
 
-The first adapter implementation should wrap the current Three.js scene lifecycle behind `RuntimeSession` without changing how the current studio behaves. The existing imported-asset adapter registry is a different, narrower abstraction: it manages per-asset features such as physics, animation and navigation. It is not the top-level engine runtime registry.
+The `omini.three.webgl` adapter now wraps the current Three.js scene lifecycle behind `RuntimeSession` in both `StudioViewport` and `WorldViewport`, including load/start/pause/resume/resize/diagnostics/dispose. The existing imported-asset adapter registry remains a different, narrower abstraction: it manages per-asset features such as physics, animation and navigation. It is not the top-level engine runtime registry.
 
 ## Migration sequence
 
-1. Register the existing Three.js preview path as the first concrete Omini runtime adapter.
-2. Move viewport lifecycle ownership behind runtime session creation/disposal, keeping the current scene-building code intact.
-3. Route project capability requirements through the registry before creating a session.
-4. Add a small PlayCanvas proof-of-concept using the same project manifest and compare mobile performance, asset support, physics integration and build size.
+1. Register the existing Three.js preview path as the first concrete Omini runtime adapter. **Implemented.**
+2. Move both viewport lifecycle paths behind runtime session creation/disposal, keeping scene-building code intact. **Implemented.**
+3. Route each viewport's project capability requirements through the registry before creating a session. **Implemented.**
+4. Add a small PlayCanvas proof-of-concept using the same project manifest and compare mobile performance, asset support, physics integration and build size. **Deferred until device/browser benchmarks are available.**
 5. Add another runtime only when a real target or feature requires it.
 
 ## Non-goals for this stage
