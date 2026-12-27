@@ -22,6 +22,7 @@ import { prepareRaycastAcceleration } from '../engine/threeBvh';
 import { RuntimeAdapterRegistry } from '../engine/runtimeRegistry';
 import { createThreeRuntimeAdapter } from '../engine/threeRuntimeAdapter';
 import { getRenderBudget } from '../engine/renderOptimization';
+import { compactStaticMeshes } from '../engine/threeSceneOptimization';
 import type { RuntimeSession, OminiProjectManifest } from '../engine/runtimeContracts';
 
 interface StudioViewportProps {
@@ -672,6 +673,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
         glbGroup.add(holder);
         loader.load(item.url, (gltf) => {
           const model = gltf.scene;
+          if (gltf.animations.length === 0) compactStaticMeshes(model);
           prepareRaycastAcceleration(model);
           const box = new THREE.Box3().setFromObject(model);
           const sz = box.getSize(new THREE.Vector3());
