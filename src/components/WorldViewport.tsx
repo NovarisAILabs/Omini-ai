@@ -314,7 +314,6 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
     const propEntries = new Map<string, THREE.Group>();
     const csgEntries = new Map<string, THREE.Group>();
     const glbEntries = new Map<string, THREE.Group>();
-    const autoAssetRequests = new Map<string, Promise<ImportedGlbAsset | null>>();
     const autoAssetControllers = new Set<AbortController>();
     let worldBuildVersion = 0;
     let physicsWorld: ImportedAssetPhysicsWorld | null = null;
@@ -571,7 +570,6 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
       worldBuildVersion += 1;
       for (const controller of autoAssetControllers) controller.abort();
       autoAssetControllers.clear();
-      autoAssetRequests.clear();
       const buildVersion = worldBuildVersion;
       const assemblyPlan = createWorldAssemblyPlan(spec, importedGlbsRef.current);
       scene.userData.ominiWorldAssembly = {
@@ -770,9 +768,7 @@ export const WorldViewport: React.FC<WorldViewportProps> = ({
             })
             .finally(() => {
               autoAssetControllers.delete(controller);
-              autoAssetRequests.delete(requestKey);
             });
-          autoAssetRequests.set(requestKey, request);
         }
       }
 
