@@ -4,11 +4,11 @@ This roadmap preserves the agreed ten-stage product sequence. Technical engine w
 
 | Stage | Scope | Status |
 |---|---|---|
-| 1 | Foundation audit and architecture | Implemented on `stage-1/foundation-architecture`; PR #2 remains open. |
-| 2 | Runtime adapter foundation | Contracts and registry implemented on `stage-2/runtime-adapter-foundation`; PR #3 remains open. |
+| 1 | Foundation audit and architecture | Implemented on stage-1/foundation-architecture; PR #2 remains open. |
+| 2 | Runtime adapter foundation | Contracts and registry implemented on stage-2/runtime-adapter-foundation; PR #3 remains open. |
 | 3 | AI Workshop and agent orchestration | Existing AI helpers and agency catalogue are groundwork only. A real task graph, specialist execution, typed project changes, conflict resolution and build/repair loop remain to be completed. |
-| 4 | World and asset generation | Implemented on `stage-4/world-asset-generation`; PR #5 open. Includes deterministic world assembly, biome environments, trails, asset matching and bounded Poly Haven auto-import. |
-| 5 | Gameplay and NPC intelligence | Next. Build on the existing Yuka/Rapier and NPC state-machine foundations with reusable gameplay systems, quests/objectives, interaction rules and behavior authoring. |
+| 4 | World and asset generation | Implemented on stage-4/world-asset-generation; PR #5 open. Includes deterministic world assembly, biome environments, trails, asset matching and bounded Poly Haven auto-import. |
+| 5 | Gameplay and NPC intelligence | Implemented on stage-5/gameplay-npc-intelligence; quest/objective state, declarative interaction resolution, scheduled NPC decisions and bounded memory. PR #6 pending. |
 | 6 | Omini Console and controllers | Adaptive/optional game UI plus keyboard, mouse, touch and gamepad mappings. Never force a HUD when the project does not need one. |
 | 7 | Playable preview | Robust play/test lifecycle, save/reload, diagnostics, input handling and mobile/desktop quality behaviour. |
 | 8 | Online capabilities | Optional rooms, synchronization, reconnection and server-authoritative features; local/offline preview must remain available. |
@@ -17,7 +17,7 @@ This roadmap preserves the agreed ten-stage product sequence. Technical engine w
 
 ## Engine foundation already delivered
 
-The Stage 3 engine work added NPC state-machine integration, BVH raycasting, adaptive rendering, instancing/LOD primitives and the Three.js runtime adapter lifecycle across both viewports. It is foundational work for later gameplay and preview stages; it does not mean the full AI Workshop or gameplay-authoring stages are finished.
+The Stage 3 engine work added NPC state-machine integration, BVH raycasting, adaptive rendering, instancing/LOD primitives and the Three.js runtime adapter lifecycle across both viewports. It is foundational work for later gameplay and preview; it does not mean the full AI Workshop or gameplay-authoring stages are finished.
 
 ## Project constraints
 
