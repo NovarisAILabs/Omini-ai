@@ -12,7 +12,7 @@ This roadmap preserves the agreed ten-stage product sequence. Technical engine w
 | 6 | Omini Console and controllers | Implemented on stage-6/omini-console-controllers; optional HUD toggle, touch controls, keyboard/mouse and standard gamepad input. PR #7 pending. |
 | 7 | Playable preview | Implemented on stage-7/playable-preview; versioned local save/reload, validated project restore, device quality profiles and regression coverage. PR #8 pending. |
 | 8 | Online capabilities | Optional rooms, synchronization, reconnection and server-authoritative features; local/offline preview must remain available. |
-| 9 | Full editor | Modular scene hierarchy, inspector, asset browser, terrain, animation, visual scripting and debugging over the same project model. |
+| 9 | Full editor | First functional editor foundation delivered on stage-9/full-editor; PR #9 open. Transform gizmos, terrain authoring, animation timeline, visual scripting and integrated debugging remain. |
 | 10 | Export ecosystem | Portable builds and deployment/export targets with dependency and licence packaging. |
 
 ## Stage 6 delivery details
