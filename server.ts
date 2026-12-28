@@ -1815,7 +1815,7 @@ wss.on('connection', (socket) => {
         currentPlayerId = '';
         return;
       }
-      movementSequence = 0;
+      movementSequence = onlineJoin.sequence;
       const room = getOrCreateRoom(currentRoomId);
       room.players.set(currentPlayerId, { state: playerState, socket });
 
