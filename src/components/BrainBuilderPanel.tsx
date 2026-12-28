@@ -115,6 +115,7 @@ export function BrainBuilderPanel({ onClose }: Props) {
   const [activePane, setActivePane] = useState<'code' | 'preview'>('code');
   const [editingFile, setEditingFile] = useState(false);
   const previewFrameRef = useRef<HTMLIFrameElement>(null);
+  const buildAbortRef = useRef<AbortController | null>(null);
   const [previewDiagnostics, setPreviewDiagnostics] = useState<string[]>([]);
   useEffect(() => {
     const receivePreviewDiagnostic = (event: MessageEvent) => {
@@ -129,11 +130,14 @@ export function BrainBuilderPanel({ onClose }: Props) {
   const build = async (event: React.FormEvent) => {
     event.preventDefault();
     if (prompt.trim().length < 12) { setError('Describe the app in a little more detail (at least 12 characters).'); return; }
+    const controller = new AbortController();
+    buildAbortRef.current = controller;
     setBusy(true); setError(''); setResult(null);
     try {
       const response = await fetch('/api/brain/build-app', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: prompt.trim(), target }),
+        signal: controller.signal,
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'The AI Brain could not complete this build.');
@@ -144,8 +148,12 @@ export function BrainBuilderPanel({ onClose }: Props) {
       setWorkspaceSaved(false);
       setWorkspaceMessage('Build complete. Save this project to keep a local copy on this device.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Build request failed.');
-    } finally { setBusy(false); }
+      if (err instanceof Error && err.name === 'AbortError') setWorkspaceMessage('Build cancelled. Running specialist work was asked to stop.');
+      else setError(err instanceof Error ? err.message : 'Build request failed.');
+    } finally {
+      if (buildAbortRef.current === controller) buildAbortRef.current = null;
+      setBusy(false);
+    }
   };
 
   const validateProject = async () => {
@@ -269,10 +277,13 @@ export function BrainBuilderPanel({ onClose }: Props) {
             <select id="brain-target" value={target} onChange={(e) => setTarget(e.target.value)} className="rounded-lg border border-white/10 bg-[#1a2231] px-3 py-2.5 text-sm text-white">
               <option value="web-app">Web application</option><option value="mobile-web">Mobile-first web app</option><option value="dashboard">Dashboard</option><option value="api">Backend API</option><option value="game">Game</option><option value="general">Choose for me</option>
             </select>
-            <button disabled={busy} className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-500 px-4 py-3 text-sm font-bold text-white disabled:opacity-60">
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-              {busy ? 'BRAIN IS BUILDING…' : 'BUILD APPLICATION'}
-            </button>
+            <div className="flex gap-2">
+              <button disabled={busy} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-500 px-4 py-3 text-sm font-bold text-white disabled:opacity-60">
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                {busy ? 'BRAIN IS BUILDING…' : 'BUILD APPLICATION'}
+              </button>
+              {busy && <button type="button" onClick={() => buildAbortRef.current?.abort(new Error('Build cancelled by the user.'))} className="rounded-xl border border-rose-400/30 px-3 py-3 text-sm font-semibold text-rose-200 hover:bg-rose-400/10">Cancel</button>}
+            </div>
             <div className="rounded-xl border border-white/8 bg-white/[0.03] p-3 text-xs leading-relaxed text-slate-400">
               <p className="mb-1 font-semibold text-slate-200">How the brain works</p>
               <p>Product planner → specialist implementation team → independent QA and security review.</p>
