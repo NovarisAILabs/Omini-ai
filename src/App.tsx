@@ -11,6 +11,7 @@ import {
   Download,
   FolderOpen,
   Gauge,
+  Gamepad2,
   Globe,
   Layers,
   Loader2,
@@ -113,6 +114,7 @@ function OmniverseStudioApp() {
   const [selectedWorldNpcId, setSelectedWorldNpcId] = useState<string | null>(null);
 
   const [playMode, setPlayMode] = useState(false);
+  const [showConsole, setShowConsole] = useState(true);
   const [viewportTool, setViewportTool] = useState<ViewportTool>('orbit');
   const [drawer, setDrawer] = useState<StudioDrawer>('none');
   const [resetSignal, setResetSignal] = useState(0);
@@ -376,6 +378,10 @@ function OmniverseStudioApp() {
     showToast(`Exported playable HTML game "${blueprint.gameTitle}"`);
   };
 
+  const dispatchVirtualKey = (key: string, type: 'keydown' | 'keyup') => {
+    window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
+  };
+
   const handleMasterVolChange = (val: number) => {
     setMasterVol(val);
     gameAudio.setVolume(val);
@@ -487,6 +493,10 @@ function OmniverseStudioApp() {
           >
             {playMode ? <Square className="h-3 w-3 fill-current" /> : <Play className="h-3 w-3 fill-current" />}
             {playMode ? 'Stop Game' : 'Play / Test Game'}
+          </button>
+
+          <button type="button" onClick={() => setShowConsole((value) => !value)} className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${showConsole ? 'border-cyan-400/40 bg-cyan-500/10 text-cyan-200' : 'border-white/10 bg-[#1c2231] text-slate-400'}`} aria-pressed={showConsole}>
+            <Gamepad2 className="h-3.5 w-3.5" /> Console {showConsole ? 'On' : 'Off'}
           </button>
 
           <button
@@ -786,6 +796,7 @@ function OmniverseStudioApp() {
           )}
 
           {!worldMode && <>
+          {showConsole && <>
           {/* Top-Left In-Game HUD Overlay (HP, Shield, Ammo) */}
           <div className="pointer-events-none absolute left-4 top-4 z-10 w-52 space-y-1.5 rounded-lg border border-white/10 bg-[#0c1019]/75 p-2.5 backdrop-blur-md">
             <div>
@@ -856,11 +867,27 @@ function OmniverseStudioApp() {
             </svg>
           </div>
 
+          </>}
+
           {/* Center Crosshair when Play Mode Active */}
           {playMode && (
             <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
               <div className="h-5 w-5 rounded-full border border-cyan-300/75" />
               <div className="absolute left-1/2 top-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-300" />
+            </div>
+          )}
+
+          {playMode && showConsole && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex items-end justify-between px-4 sm:px-8" aria-label="Touch game controls">
+              <div className="pointer-events-auto grid grid-cols-3 gap-1.5 touch-none select-none">
+                <span />
+                {(['w'] as const).map((key) => <button key={key} type="button" aria-label="Move forward" onContextMenu={(e) => e.preventDefault()} onPointerDown={(e) => { e.preventDefault(); dispatchVirtualKey(key, 'keydown'); }} onPointerUp={() => dispatchVirtualKey(key, 'keyup')} onPointerCancel={() => dispatchVirtualKey(key, 'keyup')} onPointerLeave={() => dispatchVirtualKey(key, 'keyup')} className="h-12 w-12 rounded-xl border border-cyan-300/35 bg-slate-900/80 text-lg font-bold text-cyan-100 shadow-lg backdrop-blur active:bg-cyan-500/40">↑</button>)}
+                <span />
+                {(['a','s','d'] as const).map((key) => <button key={key} type="button" aria-label={key === 'a' ? 'Move left' : key === 's' ? 'Move backward' : 'Move right'} onContextMenu={(e) => e.preventDefault()} onPointerDown={(e) => { e.preventDefault(); dispatchVirtualKey(key, 'keydown'); }} onPointerUp={() => dispatchVirtualKey(key, 'keyup')} onPointerCancel={() => dispatchVirtualKey(key, 'keyup')} onPointerLeave={() => dispatchVirtualKey(key, 'keyup')} className="h-12 w-12 rounded-xl border border-cyan-300/35 bg-slate-900/80 text-lg font-bold text-cyan-100 shadow-lg backdrop-blur active:bg-cyan-500/40">{key === 'a' ? '←' : key === 's' ? '↓' : '→'}</button>)}
+              </div>
+              <div className="pointer-events-auto flex items-end gap-2 touch-none select-none">
+                {([{ key: 'r', label: 'Reload' }, { key: ' ', label: 'Jump' }, { key: 'f', label: 'Fire' }] as const).map((item) => <button key={item.label} type="button" aria-label={item.label} onPointerDown={(e) => { e.preventDefault(); dispatchVirtualKey(item.key, 'keydown'); }} onPointerUp={() => dispatchVirtualKey(item.key, 'keyup')} onPointerCancel={() => dispatchVirtualKey(item.key, 'keyup')} onPointerLeave={() => dispatchVirtualKey(item.key, 'keyup')} className="h-12 min-w-12 rounded-xl border border-violet-300/35 bg-slate-900/85 px-3 text-[11px] font-bold text-violet-100 shadow-lg backdrop-blur active:bg-violet-500/40">{item.label}</button>)}
+              </div>
             </div>
           )}
 
