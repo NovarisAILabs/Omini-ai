@@ -27,7 +27,8 @@ test('bounds entries and replaces matching project-role memory', async () => {
     for (let i = 0; i < 4; i++) await store.append({ role: 'Builder', projectType: 'web', appName: 'App ' + i, decisions: ['Decision ' + i], lessons: [], updatedAt: new Date().toISOString() });
     assert.equal((await store.read('Builder', 'web')).length, 2);
     await store.append({ role: 'Builder', projectType: 'web', appName: 'App 3', decisions: ['Updated decision'], lessons: [], updatedAt: new Date().toISOString() });
-    assert.equal((await store.read('Builder', 'web')).at(-1)?.decisions[0], 'Updated decision');
+    const entries = await store.read('Builder', 'web');
+    assert.equal(entries[entries.length - 1]?.decisions[0], 'Updated decision');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
