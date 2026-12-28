@@ -10,8 +10,8 @@
 - Connected the existing AI Brain Builder to a task graph: the approved architecture plan is shared with selected specialists, specialist work runs concurrently, and implementation/repair/review continue as explicit later phases.
 - Added task graph status to the Brain Builder result and UI.
 - Retained the upstream agency repository as reference profiles only. Profile text is treated as untrusted reference material and cannot override system rules or the approved plan.
-- Added per-task execution deadlines (with abort signals), including cancellation propagation into specialist profile fetches and Groq fallback requests; graph/task metadata limits, deep immutable context snapshots, and portable path validation that normalizes single-backslash Windows paths before checking traversal.
-- Added tests for timeout failure propagation, skipped dependants, graph size limits, duplicate dependencies, unsafe IDs and Windows path traversal.
+- Added per-task execution deadlines (with abort signals), including cancellation propagation into specialist profile fetches, supported AI requests, and the isolated Docker build process; browser cancellation and panel closure abort the request, running specialists receive cancellation, and tasks not yet dispatched are not started. Graph/task metadata limits, deep immutable context snapshots, and portable path validation normalize Windows separators before checking traversal.
+- Added tests for timeout failure propagation, caller cancellation, pre-dispatch cancellation, skipped dependants, graph size limits, duplicate dependencies, unsafe IDs and Windows path traversal. Isolated build tests cover abort propagation to the container executor.
 
 ## Current execution flow
 
@@ -30,7 +30,7 @@
 - Agent profiles are pinned to a known upstream commit and cached. The catalogue is metadata/profile reference, not proof that every listed role is a separately executable service.
 - Added durable local specialist memory, keyed by specialist role and project type, with bounded decisions/lessons and atomic file replacement. Transient write failures no longer poison the serialized write queue, and configured per-role/global bounds are clamped. Configure `OMINI_AGENT_MEMORY_PATH` to select a persistent volume path.
 - Added an opt-in isolated project build runner. When `OMINI_SANDBOX_ENABLED=true` and `OMINI_SANDBOX_IMAGE` are configured, it runs the generated project's offline dependency install and build inside Docker with no network, a read-only container root, a writable temporary project mount, non-root user, dropped capabilities, memory/CPU/process limits and a timeout.
-- The sandbox image must be preloaded with the required package cache/toolchain; the runner intentionally does not open network access to download arbitrary project dependencies. Without configuration it reports `not-configured` rather than pretending a build ran.
+- The sandbox image must be preloaded with the required package cache/toolchain; the runner intentionally does not open network access to download arbitrary project dependencies. The Docker process receives the request AbortSignal so a disconnected or cancelled browser request can stop the container process; temporary project files are removed in a `finally` cleanup. Without configuration it reports `not-configured` rather than pretending a build ran.
 - The role memory and room persistence files are local to one server host. Multi-instance shared memory, shared room state/pub-sub, full tool permission policies and human approval gates for external side effects remain deployment work.
 
 
