@@ -6,7 +6,7 @@ This roadmap preserves the agreed ten-stage product sequence. Technical engine w
 |---|---|---|
 | 1 | Foundation audit and architecture | Implemented on stage-1/foundation-architecture; PR #2 remains open. |
 | 2 | Runtime adapter foundation | Contracts and registry implemented on stage-2/runtime-adapter-foundation; PR #3 remains open. |
-| 3 | AI Workshop and agent orchestration | Existing AI helpers and agency catalogue are groundwork only. A real task graph, specialist execution, typed project changes, conflict resolution and build/repair loop remain to be completed. |
+| 3 | AI Workshop and agent orchestration | Implemented foundation on stage-3/ai-workshop-orchestration: dependency-aware specialist task graph, bounded parallel execution, shared plan context, task failure propagation, deterministic artifact conflict reporting, and Brain Builder UI status. PR pending; real isolated builds and durable agent memory remain. |
 | 4 | World and asset generation | Implemented on stage-4/world-asset-generation; PR #5 open. Includes deterministic world assembly, biome environments, trails, asset matching and bounded Poly Haven auto-import. |
 | 5 | Gameplay and NPC intelligence | Implemented on stage-5/gameplay-npc-intelligence; quest/objective state, declarative interaction resolution, scheduled NPC decisions and bounded memory. PR #6 pending. |
 | 6 | Omini Console and controllers | Implemented on stage-6/omini-console-controllers; optional HUD toggle, touch controls, keyboard/mouse and standard gamepad input. PR #7 pending. |
@@ -67,3 +67,13 @@ The Stage 3 engine work added NPC state-machine integration, BVH raycasting, ada
 - The current package carries asset references, not model binaries. Imported GLB/glTF files still need to be supplied separately on another device; the UI reports this rather than pretending assets are embedded.
 - Native desktop/mobile builds, one-click hosting, binary asset bundling, provider-specific deployment adapters and signed release artefacts remain future export targets.
 - No new runtime dependency was introduced. The existing Three.js standalone export path is retained.
+
+
+## Stage 3 — AI Workshop delivery details
+
+- The existing Brain Builder now runs selected specialist roles as dependency-aware graph nodes rather than a bare Promise.all fan-out.
+- Specialist nodes share the approved plan, run with a bounded concurrency of four, and expose succeeded/failed/skipped state in the UI.
+- Build synthesis, static validation, one bounded repair pass and independent review remain explicit downstream phases.
+- Added an engine-neutral proposal merger that deterministically selects a path-level winner and records conflicts for review.
+- The upstream agency profiles remain pinned reference material; Omini does not claim that every catalogue entry is an independently hosted executable agent.
+- No generated source is executed by the orchestration endpoint. A real isolated compiler/build runner remains outstanding.
