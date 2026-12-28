@@ -1479,6 +1479,7 @@ app.post('/api/brain/build-app', async (req, res) => {
     const isolatedBuild = await runIsolatedProjectBuild(safeFiles, {
       enabled: process.env.OMINI_SANDBOX_ENABLED === 'true',
       image: process.env.OMINI_SANDBOX_IMAGE,
+      signal: requestController.signal,
     });
     res.setHeader('X-AI-Provider', providers[providers.length - 1]);
     return res.json({ brain: 'omini-ai-brain', plan, specialistReports: specialistResults, taskGraph: workshopRun.results.map(({ id, role, status, error }) => ({ id, role, status, ...(error ? { error } : {}) })), files: safeFiles, setup: build.setup, runCommand: build.runCommand, staticValidation, review, isolatedBuild, providers, agentCatalog: { count: AGENCY_AGENT_COUNT, divisions: AGENCY_DIVISIONS, source: 'https://github.com/msitarzewski/agency-agents' }, executionNote: isolatedBuild.status === 'passed' ? 'Generated source passed the configured isolated container build. This does not deploy the project.' : isolatedBuild.status === 'failed' ? 'Generated source failed the isolated container build; inspect isolatedBuild.output for diagnostics.' : 'Source files were generated and reviewed by specialist agents. Durable local role memory is enabled. Isolated execution is not configured on this server.' });
