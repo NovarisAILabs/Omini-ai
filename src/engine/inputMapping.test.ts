@@ -19,7 +19,7 @@ test('standard gamepad buttons map jump fire reload and sprint', () => {
 
 test('keyboard and gamepad inputs merge and clamp opposing movement', () => {
   const input = mergeConsoleInput(new Set(['w', 'd', ' ']), { axes: [-0.8, 0.8], buttons: [{ pressed: true }] });
-  assert.equal(input.forward, 0.2);
-  assert.equal(input.strafe, 0.2);
+  assert.ok(Math.abs(input.forward - 0.2) < 1e-9);
+  assert.ok(Math.abs(input.strafe - 0.2) < 1e-9);
   assert.equal(input.jump, true);
 });
