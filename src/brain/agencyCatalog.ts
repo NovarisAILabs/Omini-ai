@@ -395,7 +395,7 @@ export function searchAgencySpecialists(options: { search?: string; division?: s
   const source = (options.source ?? '').trim().toLowerCase();
   const pageSize = Math.max(1, Math.min(100, Math.floor(options.pageSize ?? 20) || 20));
   const page = Math.max(1, Math.floor(options.page ?? 1) || 1);
-  const filtered = AGENCY_SPECIALISTS.filter((agent) => {
+  const filtered = ALL_AGENCY_SPECIALISTS.filter((agent) => {
     const matchesDivision = !division || agent.division.toLowerCase() === division;
     const matchesSearch = !search || (agent.name + ' ' + agent.division + ' ' + agent.id).toLowerCase().includes(search);
     const matchesSource = !source || agent.source === source;
