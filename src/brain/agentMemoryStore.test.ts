@@ -48,3 +48,26 @@ test('serializes concurrent specialist memory writes without losing entries', as
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('a failed disk write does not permanently poison the memory write queue', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'omini-agent-memory-'));
+  const file = path.join(dir, 'memory.json');
+  try {
+    const store = new AgentMemoryStore(file);
+    await (await import('node:fs/promises')).mkdir(file);
+    await assert.rejects(() => store.append({
+      role: 'Builder', projectType: 'web', appName: 'Broken write',
+      decisions: ['First attempt'], lessons: [], updatedAt: new Date().toISOString(),
+    }));
+    await rm(file, { recursive: true, force: true });
+    await store.append({
+      role: 'Builder', projectType: 'web', appName: 'Recovered write',
+      decisions: ['Second attempt'], lessons: [], updatedAt: new Date().toISOString(),
+    });
+    const entries = await store.read('Builder', 'web');
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].appName, 'Recovered write');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
