@@ -52,3 +52,16 @@ test('reconnect delay grows exponentially and is capped', () => {
   assert.equal(getReconnectDelay(3), 3200);
   assert.equal(getReconnectDelay(99), 8000);
 });
+
+test('exports reconnectable state and restores it after a server restart', () => {
+  const first = new OnlineRoomRegistry(8, 1000);
+  first.join('room', player(), 100);
+  first.update('room', 'p1', 1, [4, 0, 5], 0.5, 130);
+  const persisted = first.exportState();
+  const restarted = new OnlineRoomRegistry(8, 1000);
+  assert.equal(restarted.restoreState(persisted, 200), 1);
+  const resumed = restarted.join('room', player(), 300);
+  assert.equal(resumed.ok && resumed.resumed, true);
+  assert.equal(resumed.ok && resumed.sequence, 1);
+  assert.equal(restarted.snapshot('room')?.players.length, 1);
+});
