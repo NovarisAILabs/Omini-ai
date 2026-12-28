@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AGENCY_AGENT_COUNT, AGENCY_DIVISIONS, searchAgencySpecialists } from './agencyCatalog';
+import { AGENCY_AGENT_COUNT, AGENCY_DIVISIONS, AGENCY_SOURCE_COUNTS, searchAgencySpecialists } from './agencyCatalog';
 
 test('agency catalogue exposes its full profile count and divisions', () => {
-  assert.equal(AGENCY_AGENT_COUNT > 100, true);
+  assert.equal(AGENCY_AGENT_COUNT, AGENCY_SOURCE_COUNTS.agencyAgents + AGENCY_SOURCE_COUNTS.skillsClaudeCode);
+  assert.equal(AGENCY_SOURCE_COUNTS.skillsClaudeCode, 422);
+  assert.equal(AGENCY_AGENT_COUNT > 700, true);
   assert.equal(AGENCY_DIVISIONS.length > 5, true);
 });
 
@@ -23,4 +25,14 @@ test('division filters and page bounds are applied safely', () => {
   assert.equal(result.agents.every((agent) => agent.division === division), true);
   assert.equal(result.page, result.pages);
   assert.equal(result.agents.length <= 2, true);
+});
+
+
+test('combined directory can filter each source independently', () => {
+  const agency = searchAgencySpecialists({ source: 'agency-agents', pageSize: 100 });
+  const skills = searchAgencySpecialists({ source: 'skills-claude-code', pageSize: 100 });
+  assert.equal(agency.total, AGENCY_SOURCE_COUNTS.agencyAgents);
+  assert.equal(skills.total, 422);
+  assert.equal(skills.agents.every((agent) => agent.id.startsWith('skills:')), true);
+  assert.equal(agency.agents.every((agent) => agent.id.startsWith('agency:')), true);
 });
