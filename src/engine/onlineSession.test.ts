@@ -65,3 +65,12 @@ test('exports reconnectable state and restores it after a server restart', () =>
   assert.equal(resumed.ok && resumed.sequence, 1);
   assert.equal(restarted.snapshot('room')?.players.length, 1);
 });
+
+test('persistence does not extend an already-disconnected player grace period', () => {
+  const first = new OnlineRoomRegistry(8, 1000);
+  first.join('room', player(), 100);
+  first.disconnect('room', 'p1', 200);
+  const persisted = first.exportState();
+  const restarted = new OnlineRoomRegistry(8, 1000);
+  assert.equal(restarted.restoreState(persisted, 1200), 0);
+});
