@@ -13,7 +13,7 @@ This roadmap preserves the agreed ten-stage product sequence. Technical engine w
 | 7 | Playable preview | Implemented on stage-7/playable-preview; versioned local save/reload, validated project restore, device quality profiles and regression coverage. PR #8 pending. |
 | 8 | Online capabilities | Optional rooms, synchronization, reconnection and server-authoritative features; local/offline preview must remain available. |
 | 9 | Full editor | First functional editor foundation delivered on stage-9/full-editor; PR #9 open. Transform gizmos, terrain authoring, animation timeline, visual scripting and integrated debugging remain. |
-| 10 | Export ecosystem | Portable builds and deployment/export targets with dependency and licence packaging. |
+| 10 | Export ecosystem | Portable .omini.json project package with integrity checks and external asset references, plus standalone HTML export. PR #10 open; full binary asset bundling and native platform builds remain. |
 
 ## Stage 6 delivery details
 
@@ -56,3 +56,22 @@ The Stage 3 engine work added NPC state-machine integration, BVH raycasting, ada
 - Open-source assessment: retain the existing direct Three.js runtime. Theatre.js is a candidate for an isolated animation-timeline integration after compatibility and AGPL studio licensing review; do not bundle its studio into a distributable build without a deliberate licence decision. Threed Studio is a workflow reference, not a dependency. React Three Fiber is not introduced because the current viewport is imperative Three.js rather than R3F.
 - Stage 9 is a first usable editor foundation, not the entire promised editor: visual transform gizmos, terrain authoring, animation timeline, visual scripting and integrated runtime debugging remain follow-on work.
 - Stage 8 online capabilities remains outstanding and is not implied complete by this branch.
+
+
+## Stage 10 — Export ecosystem foundation
+
+- Existing standalone HTML export remains available as a playable browser deliverable.
+- Added a versioned `.omini.json` portable project package containing the canonical blueprint, asset reference manifest, runtime dependency declaration, licence/attribution metadata and an integrity checksum.
+- Added package import with format/version, required metadata, duplicate asset identity and checksum validation; imported projects reset editor history and return to edit mode.
+- Added Project Export and Import controls alongside the standalone Game export.
+- The current package carries asset references, not model binaries. Imported GLB/glTF files still need to be supplied separately on another device; the UI reports this rather than pretending assets are embedded.
+- Native desktop/mobile builds, one-click hosting, binary asset bundling, provider-specific deployment adapters and signed release artefacts remain future export targets.
+- No new runtime dependency was introduced. The existing Three.js standalone export path is retained.
+
+
+## Stage 10 — embedded asset package update
+
+- Portable package format is now version 2. It can embed valid GLB 2.0 assets alongside the project manifest, including each asset's scale and position metadata.
+- Export embeds locally stored GLBs up to a combined 12 MiB budget. Assets outside that budget or not present in local IndexedDB remain clearly marked external references; export does not silently claim they are bundled.
+- Import validates package checksum and base64/GLB structure, restores embedded assets into the local IndexedDB asset store, and retains the asset transforms. Version 1 metadata-only packages remain importable.
+- This is bounded GLB embedding, not a ZIP archive or native application build. Standalone HTML export remains a separate browser deliverable.

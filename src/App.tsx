@@ -51,6 +51,7 @@ import type { CsgRecipe, ImportedAssetSource, ImportedGlbAsset, WorldSpec } from
 import { listStoredGlbAssets, storeGlbAsset } from './engine/projectAssetStore';
 import { DEFAULT_CYBERPUNK_GAME, PROMPT_IDEAS } from './lib/defaultCyberpunkGame';
 import { downloadStandaloneGame } from './lib/exportGame';
+import { createOminiProjectPackage, decodeEmbeddedOminiAsset, downloadOminiProjectPackage, OMINI_EMBEDDED_ASSET_LIMIT, parseOminiProjectPackage } from './engine/exportPackage';
 import { parsePreviewProject, PREVIEW_SAVE_KEY, serializePreviewProject } from './engine/previewProject';
 import { gameAudio } from './engine/audioEngine';
 import { StudioViewport } from './components/StudioViewport';
@@ -68,6 +69,13 @@ import {
   undoEditorHistory,
   type EditableEntityPatch,
 } from './engine/editorModel';
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
+  return btoa(binary);
+}
 
 function buildLogsFromBlueprint(bp: GameBlueprint): StudioLogEntry[] {
   const player = bp.entities.find((e) => e.type === 'player');
@@ -155,6 +163,7 @@ function OmniverseStudioApp() {
   const [groundTextureUrl, setGroundTextureUrl] = useState<string | null>(null);
   const [importedGlbs, setImportedGlbs] = useState<ImportedGlbAsset[]>([]);
   const glbInputRef = useRef<HTMLInputElement | null>(null);
+  const projectImportRef = useRef<HTMLInputElement | null>(null);
 
   // Connection status from backend
   const [status, setStatus] = useState<StudioServiceStatus>({
@@ -461,6 +470,54 @@ function OmniverseStudioApp() {
     showToast(`Exported playable HTML game "${blueprint.gameTitle}"`);
   };
 
+  const handleExportProjectPackage = async () => {
+    try {
+      const stored = await listStoredGlbAssets();
+      const storedById = new Map(stored.map((record) => [record.asset.id, record]));
+      let embeddedBytes = 0;
+      const manifest = await Promise.all(importedGlbs.map(async (asset) => {
+        const record = storedById.get(asset.id);
+        const canEmbed = Boolean(record && record.blob.size > 0 && record.blob.size <= OMINI_EMBEDDED_ASSET_LIMIT && embeddedBytes + record.blob.size <= OMINI_EMBEDDED_ASSET_LIMIT);
+        if (!canEmbed || !record) return { id: asset.id, name: asset.name, scale: asset.scale, position: asset.position };
+        embeddedBytes += record.blob.size;
+        return { id: asset.id, name: asset.name, scale: asset.scale, position: asset.position, embeddedData: bytesToBase64(new Uint8Array(await record.blob.arrayBuffer())) };
+      }));
+      const pkg = createOminiProjectPackage(blueprint, manifest);
+      downloadOminiProjectPackage(pkg);
+      const embedded = pkg.assets.filter((asset) => asset.embedded).length;
+      showToast(`Exported project: ${embedded} asset(s) embedded; ${pkg.assets.length - embedded} external reference(s).`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not export this Omini project.');
+    }
+  };
+
+  const handleImportProjectPackage = async (file: File) => {
+    try {
+      if (file.size > 25_000_000) throw new Error('Project package exceeds the 25 MB import limit.');
+      const pkg = parseOminiProjectPackage(await file.text());
+      const restoredAssets: ImportedGlbAsset[] = [];
+      for (const asset of pkg.assets) {
+        if (!asset.embedded || !asset.data) continue;
+        const blob = decodeEmbeddedOminiAsset(asset.data);
+        const restored: ImportedGlbAsset = { id: asset.id, name: asset.name, url: URL.createObjectURL(blob), scale: asset.scale, position: asset.position };
+        await storeGlbAsset(restored, blob);
+        restoredAssets.push(restored);
+      }
+      if (restoredAssets.length) setImportedGlbs((current) => [...current.filter((asset) => !restoredAssets.some((restored) => restored.id === asset.id)), ...restoredAssets]);
+      setBlueprint(pkg.project);
+      setEditorHistory(EMPTY_EDITOR_HISTORY);
+      setSelectedEntityId(null);
+      setWorldMode(false);
+      setPlayMode(false);
+      setEditorOpen(false);
+      setLogs(buildLogsFromBlueprint(pkg.project));
+      const externalCount = pkg.assets.filter((asset) => !asset.embedded).length;
+      showToast(`Imported "${pkg.project.gameTitle}" with ${restoredAssets.length} embedded asset(s). ${externalCount} external asset reference(s) still need their original files.`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not import this Omini project package.');
+    }
+  };
+
   const dispatchVirtualKey = (key: string, type: 'keydown' | 'keyup') => {
     window.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
   };
@@ -500,6 +557,8 @@ function OmniverseStudioApp() {
           e.target.value = '';
         }}
       />
+
+      <input ref={projectImportRef} type="file" accept=".omini.json,application/vnd.omini.project+json,application/json" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) void handleImportProjectPackage(file); event.target.value = ''; }} />
 
       {/* Row 1: Primary Brand Header */}
       <header className="flex h-12 shrink-0 items-center justify-between gap-6 border-b border-white/8 bg-[#121621] px-5">
@@ -644,6 +703,12 @@ function OmniverseStudioApp() {
           </button>
           <button type="button" onClick={handleLoadPreview} className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-white/12 bg-[#1c2231] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/50" title="Reload the last local preview save">
             <FolderOpen className="h-3.5 w-3.5" /> Load
+          </button>
+          <button type="button" onClick={handleExportProjectPackage} className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-cyan-400/25 bg-cyan-500/10 px-2.5 py-1.5 text-xs font-medium text-cyan-100 hover:bg-cyan-500/20" title="Export portable Omini project metadata and asset references">
+            <Download className="h-3.5 w-3.5" /> Project
+          </button>
+          <button type="button" onClick={() => projectImportRef.current?.click()} className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-white/12 bg-[#1c2231] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/50" title="Import an Omini project package">
+            <FolderOpen className="h-3.5 w-3.5" /> Import
           </button>
           <button
             type="button"
