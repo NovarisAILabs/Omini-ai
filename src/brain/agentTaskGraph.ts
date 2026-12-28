@@ -35,6 +35,25 @@ export function validateWorkshopGraph(tasks: Array<Pick<WorkshopTask, 'id' | 'de
   for (const task of tasks) visit(task.id);
 }
 
+function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
+  if (!value || typeof value !== 'object') return value;
+  const object = value as object;
+  if (seen.has(object)) return value;
+  seen.add(object);
+  for (const key of Reflect.ownKeys(object)) {
+    const descriptor = Object.getOwnPropertyDescriptor(object, key);
+    if (descriptor && 'value' in descriptor) deepFreeze(descriptor.value, seen);
+  }
+  return Object.freeze(value);
+}
+
+function isSafeArtifactPath(value: string): boolean {
+  if (!value || value.length > 240 || value.includes('\\0') || value.startsWith('/') || /^[a-z]:/i.test(value)) return false;
+  const portable = value.replace(/\\\\/g, '/');
+  const segments = portable.split('/');
+  return segments.every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
+}
+
 export async function executeWorkshopGraph(tasks: WorkshopTask[], concurrency = 4): Promise<WorkshopExecution> {
   validateWorkshopGraph(tasks);
   const limit = Math.max(1, Math.min(8, Math.floor(concurrency) || 1));
@@ -63,7 +82,8 @@ export async function executeWorkshopGraph(tasks: WorkshopTask[], concurrency = 
     await Promise.all(ready.map(async (task) => {
       const state = states.get(task.id)!;
       try {
-        const output = await task.execute(Object.freeze({ ...context }));
+        const output = await task.execute(deepFreeze({ ...context }));
+        deepFreeze(output);
         context[task.id] = output;
         state.output = output;
         state.status = 'succeeded';
@@ -90,7 +110,7 @@ export type ProposalMergeResult = { accepted: AgentArtifactProposal[]; conflicts
 export function resolveAgentArtifactProposals(proposals: AgentArtifactProposal[]): ProposalMergeResult {
   const grouped = new Map<string, AgentArtifactProposal[]>();
   for (const proposal of proposals) {
-    if (!proposal.path || proposal.path.startsWith('/') || proposal.path.split('/').includes('..') || !proposal.agentId || typeof proposal.content !== 'string') {
+    if (!isSafeArtifactPath(proposal.path) || !proposal.agentId || proposal.agentId.length > 100 || typeof proposal.content !== 'string' || proposal.content.length > 500_000 || proposal.rationale.length > 500) {
       throw new Error('Agent artifact proposal contains an unsafe path or invalid data.');
     }
     grouped.set(proposal.path, [...(grouped.get(proposal.path) ?? []), proposal]);
