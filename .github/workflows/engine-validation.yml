@@ -12,6 +12,7 @@ on:
       - "stage-5/**"
       - "stage-6/**"
       - "stage-7/**"
+      - "stage-9/**"
   pull_request:
     branches:
       - main
@@ -23,6 +24,7 @@ on:
       - "stage-5/**"
       - "stage-6/**"
       - "stage-7/**"
+      - "stage-9/**"
 
 permissions:
   contents: read
