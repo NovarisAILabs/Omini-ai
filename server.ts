@@ -1343,7 +1343,7 @@ app.post('/api/brain/build-app', async (req, res) => {
         role: agent.name,
         dependsOn: ['approved-plan'],
         timeoutMs: 100_000,
-        execute: async (_context, signal) => {
+        execute: async (_context: Readonly<Record<string, unknown>>, signal?: AbortSignal) => {
           const profile = await loadAgencyProfile(agent.sourcePath, signal);
           const priorMemory = await agentMemoryStore.read(agent.name, plan.appType);
           const result = await createAiInteraction({
