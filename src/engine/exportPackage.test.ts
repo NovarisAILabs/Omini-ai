@@ -23,3 +23,18 @@ test('unsupported versions and duplicate asset IDs are rejected', () => {
   const duplicate = createOminiProjectPackage(DEFAULT_CYBERPUNK_GAME, [{ id: 'x', name: 'A' }, { id: 'x', name: 'B' }]);
   assert.throws(() => parseOminiProjectPackage(JSON.stringify(duplicate)), /duplicate asset/);
 });
+
+
+test('version 2 packages embed GLB payloads and retain transform metadata', () => {
+  const bytes = new Uint8Array(12);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x46546c67, true); view.setUint32(4, 2, true); view.setUint32(8, 12, true);
+  const encoded = Buffer.from(bytes).toString('base64');
+  const pkg = createOminiProjectPackage(DEFAULT_CYBERPUNK_GAME, [{ id: 'embedded-1', name: 'Embedded Tower', scale: 2, position: [1, 2, 3], embeddedData: encoded }]);
+  const parsed = parseOminiProjectPackage(serializeOminiProjectPackage(pkg));
+  assert.equal(parsed.version, 2);
+  assert.equal(parsed.assets[0].embedded, true);
+  assert.equal(parsed.assets[0].scale, 2);
+  assert.deepEqual(parsed.assets[0].position, [1, 2, 3]);
+  assert.equal(parsed.assets[0].data, encoded);
+});
