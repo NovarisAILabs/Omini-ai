@@ -57,12 +57,16 @@ function isSafeArtifactPath(value: string): boolean {
   return segments.every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
 }
 
-export async function executeWorkshopGraph(tasks: WorkshopTask[], concurrency = 4): Promise<WorkshopExecution> {
+export async function executeWorkshopGraph(tasks: WorkshopTask[], concurrency = 4, parentSignal?: AbortSignal): Promise<WorkshopExecution> {
   validateWorkshopGraph(tasks);
   const limit = Math.max(1, Math.min(8, Math.floor(concurrency) || 1));
   const states = new Map<string, WorkshopTaskResult>(tasks.map((task) => [task.id, { id: task.id, role: task.role, status: 'pending' }]));
   const context: Record<string, unknown> = {};
   while ([...states.values()].some((item) => item.status === 'pending' || item.status === 'running')) {
+    if (parentSignal?.aborted) {
+      for (const state of states.values()) if (state.status === 'pending') { state.status = 'skipped'; state.error = 'Workshop cancelled by the caller.'; }
+      break;
+    }
     let changed = false;
     for (const task of tasks) {
       const state = states.get(task.id)!;
@@ -86,11 +90,20 @@ export async function executeWorkshopGraph(tasks: WorkshopTask[], concurrency = 
       const state = states.get(task.id)!;
       const timeoutMs = Math.floor(task.timeoutMs ?? 90_000);
       const controller = new AbortController();
+      const abortFromParent = () => controller.abort(parentSignal?.reason ?? new Error('Workshop cancelled by the caller.'));
+      if (parentSignal?.aborted) abortFromParent();
+      else parentSignal?.addEventListener('abort', abortFromParent, { once: true });
       let timeout: ReturnType<typeof setTimeout> | undefined;
+      let abortListener: (() => void) | undefined;
       try {
         const output = await Promise.race([
           Promise.resolve().then(() => task.execute(deepFreeze({ ...context }), controller.signal)),
           new Promise<never>((_, reject) => {
+            if (parentSignal?.aborted) reject(parentSignal.reason ?? new Error('Workshop cancelled by the caller.'));
+            else if (parentSignal) {
+              abortListener = () => reject(parentSignal.reason ?? new Error('Workshop cancelled by the caller.'));
+              parentSignal.addEventListener('abort', abortListener, { once: true });
+            }
             timeout = setTimeout(() => {
               controller.abort(new Error('Task timed out.'));
               reject(new Error('Task timed out after ' + timeoutMs + 'ms.'));
@@ -106,6 +119,8 @@ export async function executeWorkshopGraph(tasks: WorkshopTask[], concurrency = 
         state.error = error instanceof Error ? error.message.slice(0, 300) : 'Task failed.';
       } finally {
         if (timeout) clearTimeout(timeout);
+        if (abortListener) parentSignal?.removeEventListener('abort', abortListener);
+        parentSignal?.removeEventListener('abort', abortFromParent);
       }
     }));
   }
