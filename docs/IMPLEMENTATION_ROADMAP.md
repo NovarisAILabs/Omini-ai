@@ -10,14 +10,14 @@ This roadmap preserves the agreed ten-stage product sequence. Technical engine w
 | 4 | World and asset generation | Implemented on stage-4/world-asset-generation; PR #5 open. Includes deterministic world assembly, biome environments, trails, asset matching and bounded Poly Haven auto-import. |
 | 5 | Gameplay and NPC intelligence | Implemented on stage-5/gameplay-npc-intelligence; quest/objective state, declarative interaction resolution, scheduled NPC decisions and bounded memory. PR #6 pending. |
 | 6 | Omini Console and controllers | Implemented on stage-6/omini-console-controllers; optional HUD toggle, touch controls, keyboard/mouse and standard gamepad input. PR #7 pending. |
-## Stage 6 delivery details
-
-The console is an optional in-game overlay. Touch buttons feed the same player action path as keyboard controls, and standard gamepad input is normalized with a deadzone and polled in the simulation tick. Hardware/browser QA remains outstanding.
-
 | 7 | Playable preview | Robust play/test lifecycle, save/reload, diagnostics, input handling and mobile/desktop quality behaviour. |
 | 8 | Online capabilities | Optional rooms, synchronization, reconnection and server-authoritative features; local/offline preview must remain available. |
 | 9 | Full editor | Modular scene hierarchy, inspector, asset browser, terrain, animation, visual scripting and debugging over the same project model. |
 | 10 | Export ecosystem | Portable builds and deployment/export targets with dependency and licence packaging. |
+
+## Stage 6 delivery details
+
+The console is an optional in-game overlay. Touch buttons feed the same player action path as keyboard controls, and standard gamepad input is normalized with a deadzone and polled in the simulation tick. Hardware/browser QA remains outstanding.
 
 ## Engine foundation already delivered
 
