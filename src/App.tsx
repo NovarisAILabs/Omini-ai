@@ -50,6 +50,7 @@ import type { CsgRecipe, ImportedAssetSource, ImportedGlbAsset, WorldSpec } from
 import { listStoredGlbAssets, storeGlbAsset } from './engine/projectAssetStore';
 import { DEFAULT_CYBERPUNK_GAME, PROMPT_IDEAS } from './lib/defaultCyberpunkGame';
 import { downloadStandaloneGame } from './lib/exportGame';
+import { parsePreviewProject, PREVIEW_SAVE_KEY, serializePreviewProject } from './engine/previewProject';
 import { gameAudio } from './engine/audioEngine';
 import { StudioViewport } from './components/StudioViewport';
 import { WorldViewport } from './components/WorldViewport';
@@ -174,6 +175,36 @@ function OmniverseStudioApp() {
     setToast(msg);
     window.setTimeout(() => setToast((curr) => (curr === msg ? null : curr)), 3400);
   }, []);
+
+  const handleSavePreview = useCallback(() => {
+    try {
+      localStorage.setItem(PREVIEW_SAVE_KEY, serializePreviewProject(blueprint));
+      showToast(`Saved "${blueprint.gameTitle}" locally on this device.`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not save this preview.');
+    }
+  }, [blueprint, showToast]);
+
+  const handleLoadPreview = useCallback(() => {
+    try {
+      const raw = localStorage.getItem(PREVIEW_SAVE_KEY);
+      if (!raw) {
+        showToast('No local preview save found on this device.');
+        return;
+      }
+      const saved = parsePreviewProject(raw);
+      setBlueprint(saved.blueprint);
+      setLogs(buildLogsFromBlueprint(saved.blueprint));
+      setWorldMode(false);
+      setPlayMode(false);
+      setViewportTool('orbit');
+      setDrawer('none');
+      setResetSignal((value) => value + 1);
+      showToast(`Loaded "${saved.blueprint.gameTitle}" from local save.`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not load the saved preview.');
+    }
+  }, [showToast]);
   
   const handleWorldAssetResolved = useCallback((asset: ImportedGlbAsset, blob: Blob) => {
     setImportedGlbs((current) => current.some((entry) => entry.id === asset.id) ? current : [...current, asset]);
@@ -550,6 +581,12 @@ function OmniverseStudioApp() {
             {worldMode ? 'World Preview' : 'World Builder'}
           </button>
 
+          <button type="button" onClick={handleSavePreview} className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20" title="Save the current game blueprint on this device">
+            <Download className="h-3.5 w-3.5" /> Save
+          </button>
+          <button type="button" onClick={handleLoadPreview} className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-white/12 bg-[#1c2231] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-400/50" title="Reload the last local preview save">
+            <FolderOpen className="h-3.5 w-3.5" /> Load
+          </button>
           <button
             type="button"
             onClick={handleExportGame}
