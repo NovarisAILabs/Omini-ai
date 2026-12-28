@@ -13,6 +13,8 @@ import { z } from 'zod';
 import { AGENCY_AGENT_COUNT, AGENCY_DIVISIONS, AGENCY_SPECIALISTS, selectAgencySpecialists } from './src/brain/agencyCatalog';
 import { validateGeneratedProject, normalizeGeneratedFiles } from './src/brain/projectValidation';
 import { listAssetProviders } from './src/engine/assetProviders';
+import { OnlineRoomRegistry } from './src/engine/onlineSession';
+import { JsonRoomStateStore } from './src/engine/roomStateStore';
 import { findPolyHavenModelDownload, isTrustedPolyHavenDownload, normalizePolyHavenModel } from './src/engine/assetImport';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1699,6 +1701,21 @@ interface RoomState {
 }
 
 const rooms = new Map<string, RoomState>();
+const onlineRoomRegistry = new OnlineRoomRegistry(32, 20_000, 25, 256);
+const onlineRoomStore = new JsonRoomStateStore<ReturnType<typeof onlineRoomRegistry.exportState>>(
+  process.env.OMINI_ONLINE_STATE_PATH?.trim() || path.resolve(process.cwd(), 'data', 'online-rooms.json'),
+);
+let roomPersistenceQueue = Promise.resolve();
+let roomPersistTimer: ReturnType<typeof setTimeout> | undefined;
+function persistOnlineRooms(): void {
+  // Coalesce high-frequency movement updates into one bounded disk write every 500 ms.
+  if (roomPersistTimer) return;
+  roomPersistTimer = setTimeout(() => {
+    roomPersistTimer = undefined;
+    roomPersistenceQueue = roomPersistenceQueue.then(() => onlineRoomStore.save(onlineRoomRegistry.exportState()))
+      .catch((error) => console.error('[OnlineRooms] Could not persist room state:', error));
+  }, 500);
+}
 
 function getOrCreateRoom(roomId: string): RoomState {
   let room = rooms.get(roomId);
@@ -1733,13 +1750,15 @@ function broadcastGlobal(payload: Record<string, unknown>, excludeSocket?: WebSo
 
 app.get('/api/rooms/:roomId/state', (req, res) => {
   const roomId = req.params.roomId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'global';
+  onlineRoomRegistry.prune();
   const room = rooms.get(roomId);
   if (!room) {
-    res.json({ roomId, players: [], props: [] });
+    res.json({ roomId, revision: onlineRoomRegistry.snapshot(roomId)?.revision ?? 0, players: [], props: [] });
     return;
   }
   res.json({
     roomId,
+    revision: onlineRoomRegistry.snapshot(roomId)?.revision ?? 0,
     players: Array.from(room.players.values()).map((p) => p.state),
     props: Array.from(room.props.values()),
   });
@@ -1751,9 +1770,12 @@ const wss = new WebSocketServer({ server, path: '/ws' });
 wss.on('connection', (socket) => {
   let currentRoomId = 'helios-citadel';
   let currentPlayerId = '';
+  let movementSequence = 0;
 
   const removePlayer = () => {
     if (!currentPlayerId) return;
+    onlineRoomRegistry.disconnect(currentRoomId, currentPlayerId);
+    persistOnlineRooms();
     const room = rooms.get(currentRoomId);
     if (room && room.players.has(currentPlayerId)) {
       const leaving = room.players.get(currentPlayerId);
@@ -1803,12 +1825,22 @@ wss.on('connection', (socket) => {
         voiceJoined: Boolean(msg.voiceJoined),
       };
 
+      const onlineJoin = onlineRoomRegistry.join(currentRoomId, playerState);
+      if (!onlineJoin.ok) {
+        socket.send(JSON.stringify({ type: 'room:error', reason: onlineJoin.reason }));
+        currentPlayerId = '';
+        return;
+      }
+      movementSequence = onlineJoin.sequence;
+      persistOnlineRooms();
       const room = getOrCreateRoom(currentRoomId);
       room.players.set(currentPlayerId, { state: playerState, socket });
 
       socket.send(JSON.stringify({
         type: 'room:init',
         roomId: currentRoomId,
+        revision: onlineJoin.snapshot.revision,
+        resumed: onlineJoin.resumed,
         playerId: currentPlayerId,
         players: Array.from(room.players.values()).map((p) => p.state),
         props: Array.from(room.props.values()),
@@ -1828,12 +1860,17 @@ wss.on('connection', (socket) => {
     if (type === 'move') {
       const entry = room.players.get(currentPlayerId);
       if (!entry || !Array.isArray(msg.position) || msg.position.length < 3) return;
+      const nextPosition = [Number(msg.position[0]), Number(msg.position[1]), Number(msg.position[2])];
+      const nextRotation = Number(msg.rotationY) || 0;
+      const accepted = onlineRoomRegistry.update(currentRoomId, currentPlayerId, ++movementSequence, nextPosition, nextRotation);
+      if (!accepted.ok) return;
       entry.state.position = [
-        Math.max(-80, Math.min(80, Number(msg.position[0]) || 0)),
-        Math.max(-10, Math.min(60, Number(msg.position[1]) || 0)),
-        Math.max(-80, Math.min(80, Number(msg.position[2]) || 0)),
+        Math.max(-80, Math.min(80, nextPosition[0])),
+        Math.max(-10, Math.min(60, nextPosition[1])),
+        Math.max(-80, Math.min(80, nextPosition[2])),
       ];
-      entry.state.rotationY = Number(msg.rotationY) || 0;
+      entry.state.rotationY = Math.max(-Math.PI * 8, Math.min(Math.PI * 8, nextRotation));
+      persistOnlineRooms();
       broadcastToRoom(currentRoomId, {
         type: 'player:moved',
         playerId: currentPlayerId,
@@ -1934,6 +1971,12 @@ wss.on('connection', (socket) => {
 // ---------- Vite Dev Middleware / Static Production Serving ----------
 
 async function startServer() {
+  const persistedRooms = await onlineRoomStore.load();
+  if (persistedRooms) {
+    const restored = onlineRoomRegistry.restoreState(persistedRooms);
+    console.info('[OnlineRooms] Restored', restored, 'reconnectable player session(s).');
+  }
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

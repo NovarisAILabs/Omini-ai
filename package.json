@@ -5,12 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.js",
+    "dev:online": "tsx online-server.ts",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.js && esbuild online-server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/online-server.js",
     "start": "node dist/server.js",
+    "start:online": "node dist/online-server.js",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "node --import tsx --test src/brain/projectValidation.test.ts src/brain/htmlPreview.test.ts src/engine/assetProviders.test.ts src/engine/assetImport.test.ts src/engine/worldAssetResolver.test.ts src/engine/assetIntelligence.test.ts src/engine/importedAssetPhysics.test.ts src/engine/universalAssetIntelligence.test.ts src/engine/universalAssetRuntime.test.ts src/engine/assetRuntimeValidation.test.ts src/engine/universalAssetPipeline.test.ts src/engine/worldAssetRuntimeAdapters.test.ts src/engine/runtimeRegistry.test.ts src/engine/stage3Systems.test.ts src/engine/threeRuntimeAdapter.test.ts src/engine/worldGenerationPipeline.test.ts src/engine/worldAssetAutoResolver.test.ts src/engine/worldEnvironment.test.ts src/engine/gameplaySystems.test.ts src/engine/inputMapping.test.ts src/engine/previewProject.test.ts",
+    "test": "node --import tsx --test src/brain/projectValidation.test.ts src/brain/htmlPreview.test.ts src/engine/assetProviders.test.ts src/engine/assetImport.test.ts src/engine/worldAssetResolver.test.ts src/engine/assetIntelligence.test.ts src/engine/importedAssetPhysics.test.ts src/engine/universalAssetIntelligence.test.ts src/engine/universalAssetRuntime.test.ts src/engine/assetRuntimeValidation.test.ts src/engine/universalAssetPipeline.test.ts src/engine/worldAssetRuntimeAdapters.test.ts src/engine/runtimeRegistry.test.ts src/engine/stage3Systems.test.ts src/engine/threeRuntimeAdapter.test.ts src/engine/worldGenerationPipeline.test.ts src/engine/worldAssetAutoResolver.test.ts src/engine/worldEnvironment.test.ts src/engine/gameplaySystems.test.ts src/engine/inputMapping.test.ts src/engine/previewProject.test.ts src/engine/onlineSession.test.ts src/engine/roomStateStore.test.ts src/engine/colyseusOnlineProtocol.test.ts src/engine/colyseusOnlineClient.test.ts",
     "test:physics": "node --import tsx --test src/engine/importedAssetPhysics.test.ts",
     "test:world-physics": "node --import tsx --test src/engine/importedAssetPhysics.test.ts src/engine/assetIntelligence.test.ts",
     "test:asset-runtime": "node --import tsx --test src/engine/importedAssetPhysics.test.ts src/engine/assetIntelligence.test.ts src/engine/worldAssetResolver.test.ts src/engine/universalAssetIntelligence.test.ts src/engine/universalAssetRuntime.test.ts src/engine/assetRuntimeValidation.test.ts src/engine/universalAssetPipeline.test.ts src/engine/worldAssetRuntimeAdapters.test.ts",
@@ -19,15 +21,20 @@
     "test:world-runtime-adapters": "node --import tsx --test src/engine/worldAssetRuntimeAdapters.test.ts src/engine/assetRuntimeValidation.test.ts"
   },
   "dependencies": {
+    "@colyseus/database": "^0.18.1",
+    "@colyseus/redis-presence": "^0.18.1",
+    "@colyseus/schema": "^5.0.8",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/three": "^0.187.0",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.1.1",
+    "colyseus": "^0.18.12",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "firebase": "^13.5.1",
     "lucide-react": "^0.546.0",
+    "postgres": "^3.4.7",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "three": "^0.188.0",
@@ -37,7 +44,8 @@
     "zod": "^4.6.7",
     "yuka": "^0.7.8",
     "@dimforge/rapier3d-compat": "^0.19.3",
-    "three-mesh-bvh": "^0.10.1"
+    "three-mesh-bvh": "^0.10.1",
+    "@colyseus/sdk": "^0.18.11"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
