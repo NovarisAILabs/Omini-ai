@@ -15,11 +15,12 @@ export class AgentMemoryStore {
 
   async read(role: string, projectType: string): Promise<AgentMemoryEntry[]> {
     const all = await this.load();
-    return all.filter((entry) => entry.role === role && entry.projectType === projectType).slice(-this.maxEntriesPerRole);
+    const limit = Math.max(1, Math.min(100, Math.floor(this.maxEntriesPerRole) || 30));
+    return all.filter((entry) => entry.role === role && entry.projectType === projectType).slice(-limit);
   }
 
   async append(entry: AgentMemoryEntry): Promise<void> {
-    this.writeQueue = this.writeQueue.then(async () => {
+    const operation = this.writeQueue.catch(() => undefined).then(async () => {
       const all = await this.load();
       const clean: AgentMemoryEntry = {
         role: entry.role.slice(0, 100),
@@ -30,13 +31,15 @@ export class AgentMemoryStore {
         updatedAt: entry.updatedAt,
       };
       const next = [...all.filter((item) => !(item.role === clean.role && item.projectType === clean.projectType && item.appName === clean.appName)), clean];
-      const bounded = next.slice(-Math.max(30, this.maxEntriesPerRole * 20));
+      const limit = Math.max(30, Math.min(2000, (Math.floor(this.maxEntriesPerRole) || 30) * 20));
+      const bounded = next.slice(-limit);
       await fs.mkdir(path.dirname(this.filePath), { recursive: true });
       const temporary = this.filePath + '.' + process.pid + '.tmp';
       await fs.writeFile(temporary, JSON.stringify(bounded), { encoding: 'utf8', mode: 0o600 });
       await fs.rename(temporary, this.filePath);
     });
-    return this.writeQueue;
+    this.writeQueue = operation.catch(() => undefined);
+    return operation;
   }
 
   private async load(): Promise<AgentMemoryEntry[]> {
