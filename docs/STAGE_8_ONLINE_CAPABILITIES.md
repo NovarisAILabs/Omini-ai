@@ -10,6 +10,7 @@
 - Integrated the registry with the existing WebSocket room join, movement and disconnect lifecycle.
 - Extended the HTTP room-state snapshot with a revision number.
 - Added capped exponential reconnect-delay helper for transport clients.
+- Added atomic file-backed persistence with a 2 MB state limit, plus restart/recovery tests.
 - Added regression tests for room joins, capacity, malformed identities, movement validation, stale sequence rejection, rate limiting, reconnect and expiry.
 - Local preview remains independent of the online room registry.
 
