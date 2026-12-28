@@ -44,3 +44,15 @@ The Stage 3 engine work added NPC state-machine integration, BVH raycasting, ada
 - Corrected a floating-point precision assertion in the Stage 6 controller merge test so CI checks the intended numeric tolerance rather than binary floating-point representation.
 - Browser storage is device-local and browser-specific. Cloud sync and cross-device project transfer are not part of this stage.
 - Actual browser, touch-device, controller and GPU performance QA still require hands-on testing.
+
+
+## Stage 9 — Full Editor foundation
+
+- Added a live scene hierarchy, selected-object inspector and imported-model asset browser over the existing GameBlueprint.
+- Object editing supports names, base/emissive colors, position, scale and Y rotation; updates feed the existing Three.js viewport through the canonical blueprint state.
+- Added bounded undo/redo snapshots for inspector edits and deletion; the player spawn is protected from deletion.
+- Added validation for object identity, names, colors, finite positions/rotation and positive scale values.
+- Added regression tests for patch validation, protected deletion and undo/redo.
+- Open-source assessment: retain the existing direct Three.js runtime. Theatre.js is a candidate for an isolated animation-timeline integration after compatibility and AGPL studio licensing review; do not bundle its studio into a distributable build without a deliberate licence decision. Threed Studio is a workflow reference, not a dependency. React Three Fiber is not introduced because the current viewport is imperative Three.js rather than R3F.
+- Stage 9 is a first usable editor foundation, not the entire promised editor: visual transform gizmos, terrain authoring, animation timeline, visual scripting and integrated runtime debugging remain follow-on work.
+- Stage 8 online capabilities remains outstanding and is not implied complete by this branch.
