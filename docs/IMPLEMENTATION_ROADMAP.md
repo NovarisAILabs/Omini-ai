@@ -67,3 +67,11 @@ The Stage 3 engine work added NPC state-machine integration, BVH raycasting, ada
 - The current package carries asset references, not model binaries. Imported GLB/glTF files still need to be supplied separately on another device; the UI reports this rather than pretending assets are embedded.
 - Native desktop/mobile builds, one-click hosting, binary asset bundling, provider-specific deployment adapters and signed release artefacts remain future export targets.
 - No new runtime dependency was introduced. The existing Three.js standalone export path is retained.
+
+
+## Stage 10 — embedded asset package update
+
+- Portable package format is now version 2. It can embed valid GLB 2.0 assets alongside the project manifest, including each asset's scale and position metadata.
+- Export embeds locally stored GLBs up to a combined 12 MiB budget. Assets outside that budget or not present in local IndexedDB remain clearly marked external references; export does not silently claim they are bundled.
+- Import validates package checksum and base64/GLB structure, restores embedded assets into the local IndexedDB asset store, and retains the asset transforms. Version 1 metadata-only packages remain importable.
+- This is bounded GLB embedding, not a ZIP archive or native application build. Standalone HTML export remains a separate browser deliverable.
