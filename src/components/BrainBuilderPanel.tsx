@@ -12,6 +12,7 @@ type BrainResult = {
   plan: BrainPlan; files: BrainFile[]; setup: string[]; runCommand: string;
   specialistReports?: { role: string; decisions: string[]; implementationNotes: string[]; risks: string[]; source?: string; sourcePath?: string; profileLoaded?: boolean }[];
   taskGraph?: { id: string; role: string; status: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped'; error?: string }[];
+  workshopWarnings?: { role: string; status: 'failed' | 'skipped'; reason: string }[];
   review: { score: number; strengths: string[]; issues: string[]; verification: string[]; readyForPreview: boolean };
   providers: string[]; executionNote: string;
   staticValidation?: { passed: boolean; checks: string[]; issues: string[] };
@@ -361,6 +362,11 @@ export function BrainBuilderPanel({ onClose }: Props) {
                   <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Workshop task graph ({result.taskGraph.filter((task) => task.status === 'succeeded').length}/{result.taskGraph.length} completed)</summary>
                   <div className="mt-2 grid gap-1 sm:grid-cols-2">{result.taskGraph.map((task) => <div key={task.id} className="flex items-center justify-between gap-2 rounded-md bg-black/20 px-2 py-1.5 text-[10px]"><span className="truncate text-slate-300">{task.role}</span><span className={task.status === 'succeeded' ? 'text-emerald-300' : task.status === 'failed' ? 'text-rose-300' : 'text-amber-200'}>{task.status}</span></div>)}</div>
                 </details>}
+                {result.workshopWarnings && result.workshopWarnings.length > 0 && <div role="status" className="mt-3 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3">
+                  <p className="text-xs font-semibold text-amber-200">Partial specialist completion · {result.workshopWarnings.length} issue(s)</p>
+                  <ul className="mt-2 grid gap-1 text-[10px] text-amber-100/80">{result.workshopWarnings.map((warning) => <li key={warning.role}><strong>{warning.role}</strong> · {warning.status}: {warning.reason}</li>)}</ul>
+                  <p className="mt-2 text-[10px] text-slate-400">The build continued using successful specialist reports. Review these gaps before relying on the generated project.</p>
+                </div>}
                 {result.specialistReports && <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] p-3">
                   <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Specialist reports ({result.specialistReports.length} agents completed)</summary>
                   <div className="mt-3 grid gap-3 md:grid-cols-2">{result.specialistReports.map((report) => <div key={report.role} className="rounded-lg bg-black/20 p-3">
