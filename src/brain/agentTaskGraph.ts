@@ -14,12 +14,12 @@ export type WorkshopTask<T = unknown> = {
 export type WorkshopTaskResult = { id: string; role: string; status: WorkshopTaskStatus; output?: unknown; error?: string };
 export type WorkshopExecution = { results: WorkshopTaskResult[]; context: Record<string, unknown>; succeeded: boolean };
 
-export function validateWorkshopGraph(tasks: Array<Pick<WorkshopTask, 'id' | 'dependsOn'>>): void {
+export function validateWorkshopGraph(tasks: Array<Pick<WorkshopTask, 'id' | 'dependsOn'> & { role?: string; timeoutMs?: number; priority?: number }>): void {
   if (!Array.isArray(tasks) || tasks.length === 0 || tasks.length > 64) throw new Error('Workshop graph must contain between 1 and 64 tasks.');
   const ids = new Set<string>();
   for (const task of tasks) {
     if (!task || typeof task.id !== 'string' || !/^[a-zA-Z0-9:_-]{1,100}$/.test(task.id) || ids.has(task.id)) throw new Error('Workshop task IDs must be unique and use safe identifier characters.');
-    if (typeof task.role !== 'string' || !task.role.trim() || task.role.length > 100 || !Array.isArray(task.dependsOn) || task.dependsOn.length > 32 || new Set(task.dependsOn).size !== task.dependsOn.length) throw new Error('Workshop task metadata is invalid.');
+    if ((task.role !== undefined && (typeof task.role !== 'string' || !task.role.trim() || task.role.length > 100)) || !Array.isArray(task.dependsOn) || task.dependsOn.length > 32 || new Set(task.dependsOn).size !== task.dependsOn.length || task.dependsOn.some((id) => typeof id !== 'string' || !/^[a-zA-Z0-9:_-]{1,100}$/.test(id)) || (task.timeoutMs !== undefined && (!Number.isFinite(task.timeoutMs) || task.timeoutMs < 1000 || task.timeoutMs > 120_000)) || (task.priority !== undefined && !Number.isFinite(task.priority))) throw new Error('Workshop task metadata is invalid.');
     ids.add(task.id);
   }
   for (const task of tasks) for (const dependency of task.dependsOn) {
@@ -84,7 +84,7 @@ export async function executeWorkshopGraph(tasks: WorkshopTask[], concurrency = 
     for (const task of ready) states.get(task.id)!.status = 'running';
     await Promise.all(ready.map(async (task) => {
       const state = states.get(task.id)!;
-      const timeoutMs = Math.max(1000, Math.min(120_000, Math.floor(task.timeoutMs ?? 90_000)));
+      const timeoutMs = Math.floor(task.timeoutMs ?? 90_000);
       const controller = new AbortController();
       let timeout: ReturnType<typeof setTimeout> | undefined;
       try {
