@@ -53,3 +53,6 @@ The Stage 3 engine work added NPC state-machine integration, BVH raycasting, ada
 - Disconnected players have a bounded reconnect window and can resume while the server process retains their room.
 - Room snapshots expose a monotonic revision. Local preview remains usable without joining a room.
 - In-memory state is not durable or shared across server instances. A database/pub-sub adapter and authenticated membership are still required for production scale.
+
+- Room recovery state is atomically stored at `OMINI_ONLINE_STATE_PATH` (default `data/online-rooms.json`) and restored at startup; disconnected members resume only within their remaining grace period.
+- The JSON store is durable on a persistent single-host volume, not a multi-instance shared database.
