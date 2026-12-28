@@ -42,7 +42,7 @@ export async function runIsolatedProjectBuild(
     const args = [
       'run', '--rm', '--network=none', '--read-only', '--memory=768m', '--cpus=1',
       '--pids-limit=128', '--cap-drop=ALL', '--security-opt=no-new-privileges',
-      '--user=65534:65534', '--tmpfs=/tmp:rw,noexec,nosuid,size=64m',
+      '--user=65534:65534', '--env=HOME=/tmp', '--env=npm_config_cache=/opt/npm-cache', '--env=npm_config_logs_dir=/tmp/npm-logs', '--tmpfs=/tmp:rw,noexec,nosuid,size=64m',
       '--volume', root + ':/workspace:rw', '--workdir=/workspace',
       options.image.trim(), 'sh', '-lc', command,
     ];
