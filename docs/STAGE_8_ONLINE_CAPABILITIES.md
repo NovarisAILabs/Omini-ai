@@ -1,0 +1,26 @@
+# Stage 8 — Online Capabilities
+
+## Delivered foundation
+
+- Added a transport-independent online room registry with bounded room/player capacity.
+- Added strict room/player identity validation, normalized player display metadata and bounded position/rotation state.
+- Added monotonic movement sequencing and server-side movement rate limiting.
+- Added reconnect grace windows; a disconnected player can resume the same room identity before expiry.
+- Added room revisions and synchronized snapshots for clients.
+- Integrated the registry with the existing WebSocket room join, movement and disconnect lifecycle.
+- Extended the HTTP room-state snapshot with a revision number.
+- Added capped exponential reconnect-delay helper for transport clients.
+- Added regression tests for room joins, capacity, malformed identities, movement validation, stale sequence rejection, rate limiting, reconnect and expiry.
+- Local preview remains independent of the online room registry.
+
+## Existing online transport retained
+
+The existing WebSocket endpoint remains the transport for player presence, movement, props, world events and WebRTC signaling. The new registry adds bounded room lifecycle and authoritative movement validation without introducing a second networking dependency.
+
+## Important deployment boundary
+
+Room state is currently held in server memory. Reconnect works while the same server process retains the room; process restarts and multi-instance deployments do not share state. Durable room persistence, distributed pub/sub, authenticated room membership, production abuse controls and full cross-instance failover require a shared backend and deployment-specific credentials. This stage does not claim those services are configured.
+
+## Validation boundary
+
+Automated tests cover the pure room registry. GitHub Actions must confirm the complete test/type-check/build pipeline. Real multi-browser and mobile network interruption tests remain necessary before production multiplayer sign-off.
