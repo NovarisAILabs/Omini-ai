@@ -20,6 +20,7 @@ export type OnlineJoinResult =
   | { ok: true; resumed: boolean; sequence: number; snapshot: OnlineRoomSnapshot }
   | { ok: false; reason: 'invalid-room' | 'invalid-player' | 'room-full' };
 export type OnlineMoveResult = { ok: true; revision: number } | { ok: false; reason: 'not-joined' | 'stale-sequence' | 'rate-limited' | 'invalid-position' };
+type PersistedRoomState = { roomId: string; revision: number; members: Array<{ player: OnlinePlayer; connected: boolean; lastSequence: number; expiresAt: number }> };
 
 const ROOM_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 const PLAYER_ID = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -94,6 +95,49 @@ export class OnlineRoomRegistry {
     room.revision += 1;
     room.touchedAt = now;
     return true;
+  }
+
+  exportState(): PersistedRoomState[] {
+    return [...this.rooms.entries()].map(([roomId, room]) => ({
+      roomId,
+      revision: room.revision,
+      members: [...room.members.values()].map((member) => ({
+        player: { ...member.player, position: [...member.player.position] as [number, number, number] },
+        connected: false,
+        lastSequence: member.lastSequence,
+        expiresAt: Date.now() + this.reconnectGraceMs,
+      })),
+    }));
+  }
+
+  restoreState(value: unknown, now = Date.now()): number {
+    if (!Array.isArray(value)) return 0;
+    this.rooms.clear();
+    let restored = 0;
+    for (const candidate of value.slice(0, this.maxRooms)) {
+      if (!candidate || typeof candidate !== 'object') continue;
+      const item = candidate as Partial<PersistedRoomState>;
+      if (typeof item.roomId !== 'string' || !ROOM_ID.test(item.roomId) || !Array.isArray(item.members)) continue;
+      const room: Room = { revision: Number.isSafeInteger(item.revision) ? Math.max(0, item.revision!) : 0, members: new Map(), touchedAt: now };
+      for (const raw of item.members.slice(0, this.maxPlayersPerRoom)) {
+        if (!raw || typeof raw !== 'object' || !raw.player) continue;
+        const player = raw.player;
+        if (!PLAYER_ID.test(player.id) || typeof player.displayName !== 'string' || !player.displayName.trim() || player.displayName.length > 40 || !COLOR.test(player.color)) continue;
+        if (!Array.isArray(player.position) || player.position.length !== 3 || !player.position.every(Number.isFinite)) continue;
+        const expiresAt = Number.isFinite(raw.expiresAt) ? raw.expiresAt : now + this.reconnectGraceMs;
+        if (expiresAt <= now) continue;
+        room.members.set(player.id, {
+          player: { id: player.id, displayName: player.displayName, color: player.color, position: this.cleanPosition(player.position), rotationY: Number.isFinite(player.rotationY) ? player.rotationY : 0 },
+          connected: false,
+          lastSequence: Number.isSafeInteger(raw.lastSequence) ? Math.max(0, raw.lastSequence) : 0,
+          lastUpdateAt: 0,
+          expiresAt,
+        });
+        restored += 1;
+      }
+      if (room.members.size) this.rooms.set(item.roomId, room);
+    }
+    return restored;
   }
 
   snapshot(roomId: string): OnlineRoomSnapshot | null {
