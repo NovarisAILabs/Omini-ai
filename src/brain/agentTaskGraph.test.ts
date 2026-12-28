@@ -120,3 +120,17 @@ test('cancels running specialists and skips tasks that have not started', async 
   assert.equal(graph.results[2].status, 'skipped');
   assert.equal(graph.succeeded, false);
 });
+
+
+test('does not start specialist work when cancellation arrives before task execution', async () => {
+  const controller = new AbortController();
+  let invoked = false;
+  const pending = executeWorkshopGraph([
+    { id: 'specialist', role: 'specialist', dependsOn: [], execute: () => { invoked = true; return 'unexpected'; } },
+  ], 1, controller.signal);
+  controller.abort(new Error('Cancelled before dispatch.'));
+  const result = await pending;
+  assert.equal(invoked, false);
+  assert.equal(result.results[0].status, 'failed');
+  assert.equal(result.succeeded, false);
+});
