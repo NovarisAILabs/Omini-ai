@@ -105,7 +105,7 @@ export class OnlineRoomRegistry {
         player: { ...member.player, position: [...member.player.position] as [number, number, number] },
         connected: false,
         lastSequence: member.lastSequence,
-        expiresAt: Date.now() + this.reconnectGraceMs,
+        expiresAt: member.connected ? Date.now() + this.reconnectGraceMs : member.expiresAt,
       })),
     }));
   }
