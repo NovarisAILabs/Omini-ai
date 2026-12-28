@@ -6,7 +6,7 @@ This roadmap preserves the agreed ten-stage product sequence. Technical engine w
 |---|---|---|
 | 1 | Foundation audit and architecture | Implemented on stage-1/foundation-architecture; PR #2 remains open. |
 | 2 | Runtime adapter foundation | Contracts and registry implemented on stage-2/runtime-adapter-foundation; PR #3 remains open. |
-| 3 | AI Workshop and agent orchestration | Implemented foundation on stage-3/ai-workshop-orchestration: dependency-aware specialist task graph, bounded parallel execution, shared plan context, task failure propagation, deterministic artifact conflict reporting, and Brain Builder UI status. PR pending; real isolated builds and durable agent memory remain. |
+| 3 | AI Workshop and agent orchestration | Expanded implementation on stage-3/ai-workshop-orchestration: dependency-aware specialist task graph, bounded parallel execution, shared plan context, task failure propagation, deterministic artifact conflict reporting, durable local specialist memory, and an opt-in network-isolated Docker build runner. PR pending; sandbox image/cache configuration and multi-instance shared memory remain deployment requirements. |
 | 4 | World and asset generation | Implemented on stage-4/world-asset-generation; PR #5 open. Includes deterministic world assembly, biome environments, trails, asset matching and bounded Poly Haven auto-import. |
 | 5 | Gameplay and NPC intelligence | Implemented on stage-5/gameplay-npc-intelligence; quest/objective state, declarative interaction resolution, scheduled NPC decisions and bounded memory. PR #6 pending. |
 | 6 | Omini Console and controllers | Implemented on stage-6/omini-console-controllers; optional HUD toggle, touch controls, keyboard/mouse and standard gamepad input. PR #7 pending. |
@@ -77,3 +77,6 @@ The Stage 3 engine work added NPC state-machine integration, BVH raycasting, ada
 - Added an engine-neutral proposal merger that deterministically selects a path-level winner and records conflicts for review.
 - The upstream agency profiles remain pinned reference material; Omini does not claim that every catalogue entry is an independently hosted executable agent.
 - No generated source is executed by the orchestration endpoint. A real isolated compiler/build runner remains outstanding.
+
+- AI Workshop memory now persists locally through `OMINI_AGENT_MEMORY_PATH` and is reused by specialist role on matching project types.
+- An optional isolated build runner is integrated into the Brain Builder response. It only reports a successful build when a configured prebuilt sandbox image actually completes the offline build.
