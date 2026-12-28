@@ -48,7 +48,7 @@ function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
 }
 
 function isSafeArtifactPath(value: string): boolean {
-  if (!value || value.length > 240 || value.includes('\\0') || value.startsWith('/') || /^[a-z]:/i.test(value)) return false;
+  if (typeof value !== 'string' || !value || value.length > 240 || value.includes(String.fromCharCode(0)) || value.startsWith('/') || /^[a-z]:/i.test(value)) return false;
   const portable = value.replace(/\\\\/g, '/');
   const segments = portable.split('/');
   return segments.every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
@@ -110,7 +110,7 @@ export type ProposalMergeResult = { accepted: AgentArtifactProposal[]; conflicts
 export function resolveAgentArtifactProposals(proposals: AgentArtifactProposal[]): ProposalMergeResult {
   const grouped = new Map<string, AgentArtifactProposal[]>();
   for (const proposal of proposals) {
-    if (!isSafeArtifactPath(proposal.path) || !proposal.agentId || proposal.agentId.length > 100 || typeof proposal.content !== 'string' || proposal.content.length > 500_000 || proposal.rationale.length > 500) {
+    if (!isSafeArtifactPath(proposal.path) || typeof proposal.agentId !== 'string' || !proposal.agentId || proposal.agentId.length > 100 || typeof proposal.content !== 'string' || proposal.content.length > 500_000 || typeof proposal.rationale !== 'string' || proposal.rationale.length > 500 || !Number.isFinite(proposal.priority)) {
       throw new Error('Agent artifact proposal contains an unsafe path or invalid data.');
     }
     grouped.set(proposal.path, [...(grouped.get(proposal.path) ?? []), proposal]);
