@@ -46,3 +46,10 @@
 - `OMINI_SANDBOX_IMAGE` must name a trusted, prebuilt Docker image with Node/npm and the offline package cache needed by generated projects.
 - The sandbox is network-disabled and resource-limited. Build output is capped before returning it to the caller.
 - If Docker or the image is not available, the server must not claim execution succeeded; configure the image and run the GitHub CI suite before enabling it in production.
+
+
+## Partial specialist recovery
+
+- Independent specialist failures no longer discard all successful work. Synthesis continues when at least one specialist report succeeds; when none succeeds, the request fails safely.
+- Failed or skipped specialist roles and their reasons are included in `workshopWarnings` and displayed in the Brain Builder result. The task graph retains the original per-task status.
+- Partial completion is explicitly disclosed in the execution note; it is not represented as a fully successful specialist run.
