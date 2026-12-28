@@ -10,7 +10,7 @@
 - Connected the existing AI Brain Builder to a task graph: the approved architecture plan is shared with selected specialists, specialist work runs concurrently, and implementation/repair/review continue as explicit later phases.
 - Added task graph status to the Brain Builder result and UI.
 - Retained the upstream agency repository as reference profiles only. Profile text is treated as untrusted reference material and cannot override system rules or the approved plan.
-- Added per-task execution deadlines (with abort signals), graph/task metadata limits, deep immutable context snapshots, and portable path validation that normalizes single-backslash Windows paths before checking traversal.
+- Added per-task execution deadlines (with abort signals), including cancellation propagation into specialist profile fetches and Groq fallback requests; graph/task metadata limits, deep immutable context snapshots, and portable path validation that normalizes single-backslash Windows paths before checking traversal.
 - Added tests for timeout failure propagation, skipped dependants, graph size limits, duplicate dependencies, unsafe IDs and Windows path traversal.
 
 ## Current execution flow
