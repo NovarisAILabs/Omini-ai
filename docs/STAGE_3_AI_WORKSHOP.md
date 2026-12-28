@@ -27,4 +27,15 @@
 - The artifact resolver is a deterministic engine-neutral contract; model-generated source files still pass through the existing normalization and validation pipeline.
 - The API does not execute generated source, deploy projects, or claim that a compiler/build passed. Static checks and AI review are not substitutes for CI.
 - Agent profiles are pinned to a known upstream commit and cached. The catalogue is metadata/profile reference, not proof that every listed role is a separately executable service.
-- Full tool permissions, durable shared memory, human approval gates for external side effects, and real isolated build execution remain follow-on work.
+- Added durable local specialist memory, keyed by specialist role and project type, with bounded decisions/lessons and atomic file replacement. Configure `OMINI_AGENT_MEMORY_PATH` to select a persistent volume path.
+- Added an opt-in isolated project build runner. When `OMINI_SANDBOX_ENABLED=true` and `OMINI_SANDBOX_IMAGE` are configured, it runs the generated project's offline dependency install and build inside Docker with no network, a read-only container root, a writable temporary project mount, non-root user, dropped capabilities, memory/CPU/process limits and a timeout.
+- The sandbox image must be preloaded with the required package cache/toolchain; the runner intentionally does not open network access to download arbitrary project dependencies. Without configuration it reports `not-configured` rather than pretending a build ran.
+- The role memory and room persistence files are local to one server host. Multi-instance shared memory, shared room state/pub-sub, full tool permission policies and human approval gates for external side effects remain deployment work.
+
+
+## Isolated build configuration
+
+- `OMINI_SANDBOX_ENABLED=true`
+- `OMINI_SANDBOX_IMAGE` must name a trusted, prebuilt Docker image with Node/npm and the offline package cache needed by generated projects.
+- The sandbox is network-disabled and resource-limited. Build output is capped before returning it to the caller.
+- If Docker or the image is not available, the server must not claim execution succeeded; configure the image and run the GitHub CI suite before enabling it in production.
