@@ -24,6 +24,7 @@ import { RuntimeAdapterRegistry } from '../engine/runtimeRegistry';
 import { createThreeRuntimeAdapter } from '../engine/threeRuntimeAdapter';
 import { getRenderBudget } from '../engine/renderOptimization';
 import { compactStaticMeshes } from '../engine/threeSceneOptimization';
+import { getPreviewQualityProfile } from '../engine/previewProject';
 import type { RuntimeSession, OminiProjectManifest } from '../engine/runtimeContracts';
 
 interface StudioViewportProps {
@@ -367,9 +368,11 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareGl();
-    const renderBudget = getRenderBudget(isSoftwareGl ? 'low' : 'high');
     const width = container.clientWidth || 900;
     const height = container.clientHeight || 600;
+    const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+    const qualityProfile = getPreviewQualityProfile(width, deviceMemory, navigator.hardwareConcurrency);
+    const renderBudget = getRenderBudget(isSoftwareGl || qualityProfile.id === 'compact' ? 'low' : 'high');
 
     const renderer = new THREE.WebGLRenderer({
       antialias: !isSoftwareGl,
@@ -378,8 +381,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, renderBudget.maxPixelRatio));
-    renderer.shadowMap.enabled = renderBudget.enableShadows;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, renderBudget.maxPixelRatio, qualityProfile.pixelRatio));
+    renderer.shadowMap.enabled = renderBudget.enableShadows && qualityProfile.shadows;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setSize(width, height);
     renderer.domElement.style.display = 'block';
@@ -413,7 +416,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     controls.update();
 
     // Post-processing subtle bloom on real GPUs
-    const composer = renderBudget.enablePostProcessing ? new EffectComposer(renderer) : null;
+    const composer = renderBudget.enablePostProcessing && qualityProfile.postProcessing ? new EffectComposer(renderer) : null;
     if (composer) {
       composer.addPass(new RenderPass(scene, camera));
       composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), 0.36, 0.35, 0.88));
