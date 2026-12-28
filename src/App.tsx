@@ -51,7 +51,7 @@ import type { CsgRecipe, ImportedAssetSource, ImportedGlbAsset, WorldSpec } from
 import { listStoredGlbAssets, storeGlbAsset } from './engine/projectAssetStore';
 import { DEFAULT_CYBERPUNK_GAME, PROMPT_IDEAS } from './lib/defaultCyberpunkGame';
 import { downloadStandaloneGame } from './lib/exportGame';
-import { createOminiProjectPackage, downloadOminiProjectPackage, parseOminiProjectPackage } from './engine/exportPackage';
+import { createOminiProjectPackage, decodeEmbeddedOminiAsset, downloadOminiProjectPackage, OMINI_EMBEDDED_ASSET_LIMIT, parseOminiProjectPackage } from './engine/exportPackage';
 import { parsePreviewProject, PREVIEW_SAVE_KEY, serializePreviewProject } from './engine/previewProject';
 import { gameAudio } from './engine/audioEngine';
 import { StudioViewport } from './components/StudioViewport';
@@ -69,6 +69,13 @@ import {
   undoEditorHistory,
   type EditableEntityPatch,
 } from './engine/editorModel';
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
+  return btoa(binary);
+}
 
 function buildLogsFromBlueprint(bp: GameBlueprint): StudioLogEntry[] {
   const player = bp.entities.find((e) => e.type === 'player');
@@ -463,16 +470,40 @@ function OmniverseStudioApp() {
     showToast(`Exported playable HTML game "${blueprint.gameTitle}"`);
   };
 
-  const handleExportProjectPackage = () => {
-    const pkg = createOminiProjectPackage(blueprint, importedGlbs.map((asset) => ({ id: asset.id, name: asset.name })));
-    downloadOminiProjectPackage(pkg);
-    showToast(`Exported portable Omini project package. ${pkg.assets.length} asset reference(s) included.`);
+  const handleExportProjectPackage = async () => {
+    try {
+      const stored = await listStoredGlbAssets();
+      const storedById = new Map(stored.map((record) => [record.asset.id, record]));
+      let embeddedBytes = 0;
+      const manifest = await Promise.all(importedGlbs.map(async (asset) => {
+        const record = storedById.get(asset.id);
+        const canEmbed = Boolean(record && record.blob.size > 0 && record.blob.size <= OMINI_EMBEDDED_ASSET_LIMIT && embeddedBytes + record.blob.size <= OMINI_EMBEDDED_ASSET_LIMIT);
+        if (!canEmbed || !record) return { id: asset.id, name: asset.name, scale: asset.scale, position: asset.position };
+        embeddedBytes += record.blob.size;
+        return { id: asset.id, name: asset.name, scale: asset.scale, position: asset.position, embeddedData: bytesToBase64(new Uint8Array(await record.blob.arrayBuffer())) };
+      }));
+      const pkg = createOminiProjectPackage(blueprint, manifest);
+      downloadOminiProjectPackage(pkg);
+      const embedded = pkg.assets.filter((asset) => asset.embedded).length;
+      showToast(`Exported project: ${embedded} asset(s) embedded; ${pkg.assets.length - embedded} external reference(s).`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not export this Omini project.');
+    }
   };
 
   const handleImportProjectPackage = async (file: File) => {
     try {
       if (file.size > 25_000_000) throw new Error('Project package exceeds the 25 MB import limit.');
       const pkg = parseOminiProjectPackage(await file.text());
+      const restoredAssets: ImportedGlbAsset[] = [];
+      for (const asset of pkg.assets) {
+        if (!asset.embedded || !asset.data) continue;
+        const blob = decodeEmbeddedOminiAsset(asset.data);
+        const restored: ImportedGlbAsset = { id: asset.id, name: asset.name, url: URL.createObjectURL(blob), scale: asset.scale, position: asset.position };
+        await storeGlbAsset(restored, blob);
+        restoredAssets.push(restored);
+      }
+      if (restoredAssets.length) setImportedGlbs((current) => [...current.filter((asset) => !restoredAssets.some((restored) => restored.id === asset.id)), ...restoredAssets]);
       setBlueprint(pkg.project);
       setEditorHistory(EMPTY_EDITOR_HISTORY);
       setSelectedEntityId(null);
@@ -480,7 +511,8 @@ function OmniverseStudioApp() {
       setPlayMode(false);
       setEditorOpen(false);
       setLogs(buildLogsFromBlueprint(pkg.project));
-      showToast(`Imported "${pkg.project.gameTitle}". ${pkg.assets.length} external asset reference(s) need their original files.`);
+      const externalCount = pkg.assets.filter((asset) => !asset.embedded).length;
+      showToast(`Imported "${pkg.project.gameTitle}" with ${restoredAssets.length} embedded asset(s). ${externalCount} external asset reference(s) still need their original files.`);
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not import this Omini project package.');
     }
