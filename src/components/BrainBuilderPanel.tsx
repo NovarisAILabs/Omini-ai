@@ -124,7 +124,10 @@ export function BrainBuilderPanel({ onClose }: Props) {
       setPreviewDiagnostics((current) => [...current, event.data.message].slice(-8));
     };
     window.addEventListener('message', receivePreviewDiagnostic);
-    return () => window.removeEventListener('message', receivePreviewDiagnostic);
+    return () => {
+      window.removeEventListener('message', receivePreviewDiagnostic);
+      buildAbortRef.current?.abort(new Error('AI Brain panel closed.'));
+    }
   }, []);
 
   const build = async (event: React.FormEvent) => {
