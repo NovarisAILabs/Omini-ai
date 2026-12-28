@@ -19,6 +19,7 @@ import {
   Maximize2,
   Mountain,
   Move,
+  PanelsTopLeft,
   Orbit,
   Plane,
   Play,
@@ -57,6 +58,16 @@ import { WorldViewport } from './components/WorldViewport';
 import { StudioDrawers } from './components/StudioDrawers';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BrainBuilderPanel } from './components/BrainBuilderPanel';
+import { EditorWorkspace } from './components/EditorWorkspace';
+import {
+  EMPTY_EDITOR_HISTORY,
+  patchGameEntity,
+  pushEditorHistory,
+  redoEditorHistory,
+  removeGameEntity,
+  undoEditorHistory,
+  type EditableEntityPatch,
+} from './engine/editorModel';
 
 function buildLogsFromBlueprint(bp: GameBlueprint): StudioLogEntry[] {
   const player = bp.entities.find((e) => e.type === 'player');
@@ -116,6 +127,9 @@ function OmniverseStudioApp() {
 
   const [playMode, setPlayMode] = useState(false);
   const [showConsole, setShowConsole] = useState(true);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
+  const [editorHistory, setEditorHistory] = useState(EMPTY_EDITOR_HISTORY);
   const [viewportTool, setViewportTool] = useState<ViewportTool>('orbit');
   const [drawer, setDrawer] = useState<StudioDrawer>('none');
   const [resetSignal, setResetSignal] = useState(0);
@@ -194,6 +208,8 @@ function OmniverseStudioApp() {
       }
       const saved = parsePreviewProject(raw);
       setBlueprint(saved.blueprint);
+      setEditorHistory(EMPTY_EDITOR_HISTORY);
+      setSelectedEntityId(null);
       setLogs(buildLogsFromBlueprint(saved.blueprint));
       setWorldMode(false);
       setPlayMode(false);
@@ -286,6 +302,8 @@ function OmniverseStudioApp() {
       }
       const nextBp = data.blueprint as GameBlueprint;
       setBlueprint(nextBp);
+      setEditorHistory(EMPTY_EDITOR_HISTORY);
+      setSelectedEntityId(null);
       setLogs(buildLogsFromBlueprint(nextBp));
       setPlayMode(false);
       setResetSignal((s) => s + 1);
@@ -366,6 +384,40 @@ function OmniverseStudioApp() {
       setLogs(buildLogsFromBlueprint(next));
       return next;
     });
+  };
+
+  const handleEditorPatch = (id: string, patch: EditableEntityPatch) => {
+    try {
+      const next = patchGameEntity(blueprint, id, patch);
+      setEditorHistory((history) => pushEditorHistory(history, blueprint));
+      setBlueprint(next);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not update this scene object.');
+    }
+  };
+
+  const handleEditorDelete = (id: string) => {
+    try {
+      const next = removeGameEntity(blueprint, id);
+      if (next === blueprint) return;
+      setEditorHistory((history) => pushEditorHistory(history, blueprint));
+      setBlueprint(next);
+      setSelectedEntityId(null);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not remove this scene object.');
+    }
+  };
+
+  const handleEditorUndo = () => {
+    const result = undoEditorHistory(editorHistory, blueprint);
+    setEditorHistory(result.history);
+    setBlueprint(result.blueprint);
+  };
+
+  const handleEditorRedo = () => {
+    const result = redoEditorHistory(editorHistory, blueprint);
+    setEditorHistory(result.history);
+    setBlueprint(result.blueprint);
   };
 
   const handleImportGlbFile = (file: File, source?: ImportedAssetSource) => {
@@ -529,6 +581,12 @@ function OmniverseStudioApp() {
           <button type="button" onClick={() => setShowConsole((value) => !value)} className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${showConsole ? 'border-cyan-400/40 bg-cyan-500/10 text-cyan-200' : 'border-white/10 bg-[#1c2231] text-slate-400'}`} aria-pressed={showConsole}>
             <Gamepad2 className="h-3.5 w-3.5" /> Console {showConsole ? 'On' : 'Off'}
           </button>
+
+          <button type="button" onClick={() => { setPlayMode(false); setDrawer('none'); setSelectedEntityId((current) => current || blueprint.entities[0]?.id || null); setEditorOpen((open) => !open); }} className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${editorOpen ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-[#1c2231] text-slate-300 hover:border-cyan-400/40'}`} aria-pressed={editorOpen}>
+            <PanelsTopLeft className="h-3.5 w-3.5" /> Full Editor
+          </button>
+          <button type="button" onClick={handleEditorUndo} disabled={!editorHistory.past.length} className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-lg border border-white/10 bg-[#1c2231] px-2 py-1.5 text-xs text-slate-300 disabled:opacity-30" title="Undo editor change">Undo</button>
+          <button type="button" onClick={handleEditorRedo} disabled={!editorHistory.future.length} className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-lg border border-white/10 bg-[#1c2231] px-2 py-1.5 text-xs text-slate-300 disabled:opacity-30" title="Redo editor change">Redo</button>
 
           <button
             type="button"
@@ -824,6 +882,19 @@ function OmniverseStudioApp() {
             resetSignal={resetSignal}
             onStatsUpdate={setStats}
           />
+          )}
+
+          {!worldMode && editorOpen && (
+            <EditorWorkspace
+              blueprint={blueprint}
+              importedGlbs={importedGlbs}
+              selectedEntityId={selectedEntityId}
+              onSelect={setSelectedEntityId}
+              onPatch={handleEditorPatch}
+              onDelete={handleEditorDelete}
+              onImport={() => glbInputRef.current?.click()}
+              onClose={() => setEditorOpen(false)}
+            />
           )}
 
           {worldMode && generatedWorld && (
