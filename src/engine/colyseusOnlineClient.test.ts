@@ -23,7 +23,7 @@ test('joins Omini world and publishes synchronized player snapshots', async () =
   const fake = fakeRoom();
   let joinedRoom = '';
   const client = new ColyseusOnlineClient('http://localhost:2567', () => ({
-    async joinOrCreate(name, options) { joinedRoom = name; assert.equal(options.worldId, 'world-1'); return fake.room; },
+    async joinOrCreate(name, options) { joinedRoom = name; assert.equal(options.worldId, 'world-1'); assert.deepEqual(options.position, [1, 2, 3]); return fake.room; },
   }));
   let latest = '';
   const snapshot = await client.join({
@@ -45,7 +45,7 @@ test('sends sequenced movement and voice presence only while joined', async () =
   await client.join({ worldId: 'world', playerId: 'p1', displayName: 'P', color: '#abcdef', position: [0, 0, 0] });
   assert.equal(client.sendPosition([1, 2, 3], 0.5), true);
   assert.equal(client.sendPosition([2, 3, 4], 1), true);
-  assert.deepEqual(fake.sent[0], { type: 'move', payload: { sequence: 1, x: 1, y: 2, z: 3, rotationY: 0.5 } });
+  assert.deepEqual(fake.sent[0], { type: 'move', payload: { sequence: 1, position: [1, 2, 3], rotationY: 0.5 } });
   assert.equal(client.setVoiceState(true, true), true);
   assert.deepEqual(fake.sent[2], { type: 'voice:state', payload: { speaking: true, voiceJoined: true } });
   await client.leave();
