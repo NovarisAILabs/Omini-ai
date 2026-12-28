@@ -17,6 +17,7 @@ import type {
 import type { ImportedGlbAsset } from '../lib/types';
 import { detectSoftwareGl } from '../engine/proceduralAssets';
 import { gameAudio } from '../engine/audioEngine';
+import { mergeConsoleInput, normalizeGamepadInput } from '../engine/inputMapping';
 import { NpcNavigationSystem } from '../engine/npcNavigation';
 import { prepareRaycastAcceleration } from '../engine/threeBvh';
 import { RuntimeAdapterRegistry } from '../engine/runtimeRegistry';
@@ -902,6 +903,9 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     if (blueprintRef.current.appliedHdriUrl) loadHdri(blueprintRef.current.appliedHdriUrl);
 
     const keys = new Set<string>();
+    let lastPadJump = false;
+    let lastPadFire = false;
+    let lastPadReload = false;
     const onKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName || '')) return;
       const k = e.key.toLowerCase();
@@ -972,12 +976,18 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       const dt = Math.min(clock.getDelta(), 0.08);
       const t = clock.elapsedTime;
 
-      // Player movement (always active for immediate WASD testing!)
-      const fwd = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
-      const side = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+      // Unified keyboard + standard gamepad input, sampled once per simulation tick.
+      const pad = normalizeGamepadInput(navigator.getGamepads?.()[0] ?? null);
+      const input = mergeConsoleInput(keys, navigator.getGamepads?.()[0] ?? null);
+      if (pad.jump && !lastPadJump && grounded) { jumpVel = 8.4 * Math.sqrt(Math.max(0.4, 1 / gravityRef.current * 1.1)); grounded = false; gameAudio.playJump(); }
+      if (pad.fire && !lastPadFire && playModeRef.current) shoot();
+      if (pad.reload && !lastPadReload && gameState.reserve > 0 && gameState.clip < 30) { const take = Math.min(30 - gameState.clip, gameState.reserve); gameState.clip += take; gameState.reserve -= take; gameAudio.playReload(); }
+      lastPadJump = pad.jump; lastPadFire = pad.fire; lastPadReload = pad.reload;
+      const fwd = input.forward;
+      const side = input.strafe;
       const moving = fwd !== 0 || side !== 0;
       const wasGrounded = grounded;
-      const moveSpeed = speedRef.current * (keys.has('shift') ? 1.5 : 1.0);
+      const moveSpeed = speedRef.current * (input.sprint ? 1.5 : 1.0);
       const moveX = moving ? (side / Math.max(1, Math.hypot(side, fwd))) * moveSpeed * dt : 0;
       const moveZ = moving ? (-fwd / Math.max(1, Math.hypot(side, fwd))) * moveSpeed * dt : 0;
       if (moving) {
