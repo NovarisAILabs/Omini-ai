@@ -17,7 +17,7 @@ export type OnlineRoomSnapshot = {
 type Member = { player: OnlinePlayer; connected: boolean; lastSequence: number; lastUpdateAt: number; expiresAt: number };
 type Room = { revision: number; members: Map<string, Member>; touchedAt: number };
 export type OnlineJoinResult =
-  | { ok: true; resumed: boolean; snapshot: OnlineRoomSnapshot }
+  | { ok: true; resumed: boolean; sequence: number; snapshot: OnlineRoomSnapshot }
   | { ok: false; reason: 'invalid-room' | 'invalid-player' | 'room-full' };
 export type OnlineMoveResult = { ok: true; revision: number } | { ok: false; reason: 'not-joined' | 'stale-sequence' | 'rate-limited' | 'invalid-position' };
 
@@ -61,7 +61,7 @@ export class OnlineRoomRegistry {
     room.members.set(player.id, { player: resumed && existing ? { ...existing.player, ...cleanPlayer } : cleanPlayer, connected: true, lastSequence: existing?.lastSequence ?? 0, lastUpdateAt: 0, expiresAt: 0 });
     room.revision += 1;
     room.touchedAt = now;
-    return { ok: true, resumed, snapshot: this.snapshot(roomId)! };
+    return { ok: true, resumed, sequence: existing?.lastSequence ?? 0, snapshot: this.snapshot(roomId)! };
   }
 
   update(roomId: string, playerId: string, sequence: number, position: unknown, rotationY: number, now = Date.now()): OnlineMoveResult {
