@@ -1,4 +1,5 @@
 import type { GameBlueprint } from '../lib/studioTypes';
+import { validatePreviewBlueprint } from './previewProject';
 
 export const OMINI_PACKAGE_FORMAT = 'application/vnd.omini.project+json';
 export const OMINI_PACKAGE_VERSION = 1;
@@ -69,7 +70,7 @@ export function validateOminiProjectPackage(value: unknown): asserts value is Om
   if (!value || typeof value !== 'object') throw new Error('Project package has an invalid format.');
   const pkg = value as Partial<OminiProjectPackage>;
   if (pkg.format !== 'omini-project' || pkg.version !== OMINI_PACKAGE_VERSION) throw new Error('Unsupported Omini project package version.');
-  if (!pkg.project || typeof pkg.project.gameTitle !== 'string' || !Array.isArray(pkg.project.entities)) throw new Error('Project blueprint is missing or invalid.');
+  if (!validatePreviewBlueprint(pkg.project)) throw new Error('Project blueprint is missing or invalid.');
   if (!Array.isArray(pkg.assets) || !pkg.dependencies || pkg.dependencies.runtime !== 'three') throw new Error('Project package dependencies or assets are invalid.');
   if (!pkg.licensing || pkg.licensing.assetRightsMustBeVerified !== true || !Array.isArray(pkg.licensing.attribution)) throw new Error('Project licence metadata is missing.');
   if (!pkg.integrity || pkg.integrity.algorithm !== 'fnv1a32' || typeof pkg.integrity.checksum !== 'string') throw new Error('Project integrity metadata is missing.');
