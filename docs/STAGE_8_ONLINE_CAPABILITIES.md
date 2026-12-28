@@ -10,18 +10,19 @@
 - Integrated the registry with the existing WebSocket room join, movement and disconnect lifecycle.
 - Extended the HTTP room-state snapshot with a revision number.
 - Added capped exponential reconnect-delay helper for transport clients.
-- Added atomic file-backed persistence with a 2 MB state limit, plus restart/recovery tests.
-- Added regression tests for room joins, capacity, malformed identities, movement validation, stale sequence rejection, rate limiting, reconnect and expiry.
+- Added atomic, single-host JSON persistence with a 2 MB state limit and startup restoration of reconnectable room state.
+- Connected persistence to join, movement and disconnect events with coalesced writes to avoid writing to disk for every high-frequency movement packet.
+- Added regression tests for room joins, capacity, malformed identities, movement validation, stale sequence rejection, rate limiting, reconnect and expiry, restart recovery, and persistence size limits.
 - Local preview remains independent of the online room registry.
 
 ## Existing online transport retained
 
 The existing WebSocket endpoint remains the transport for player presence, movement, props, world events and WebRTC signaling. The new registry adds bounded room lifecycle and authoritative movement validation without introducing a second networking dependency.
 
-## Important deployment boundary
+## Deployment boundary
 
-Room state is currently held in server memory. Reconnect works while the same server process retains the room; process restarts and multi-instance deployments do not share state. Durable room persistence, distributed pub/sub, authenticated room membership, production abuse controls and full cross-instance failover require a shared backend and deployment-specific credentials. This stage does not claim those services are configured.
+The JSON store is durable on a persistent single-host volume. Configure `OMINI_ONLINE_STATE_PATH` to select its file location. It is not a distributed database: multiple server instances do not share room state or publish events to one another. Shared PostgreSQL/Redis storage and pub/sub, authenticated room membership, production abuse controls and cross-instance failover remain deployment work.
 
 ## Validation boundary
 
-Automated tests cover the pure room registry. GitHub Actions must confirm the complete test/type-check/build pipeline. Real multi-browser and mobile network interruption tests remain necessary before production multiplayer sign-off.
+GitHub Actions validates the unit tests, Blender worker tests, TypeScript type-check and production build. Real multi-browser and mobile network-interruption tests remain necessary before production multiplayer sign-off.
