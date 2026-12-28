@@ -2,18 +2,22 @@ import type { GameBlueprint } from '../lib/studioTypes';
 import { validatePreviewBlueprint } from './previewProject';
 
 export const OMINI_PACKAGE_FORMAT = 'application/vnd.omini.project+json';
-export const OMINI_PACKAGE_VERSION = 1;
+export const OMINI_PACKAGE_VERSION = 2;
+export const OMINI_EMBEDDED_ASSET_LIMIT = 12 * 1024 * 1024;
 
 export interface OminiExportAssetReference {
   id: string;
   name: string;
   fileName: string;
   mediaType: 'model/gltf-binary' | 'model/gltf+json';
-  embedded: false;
+  embedded: boolean;
+  scale: number;
+  position: [number, number, number];
+  data?: string;
 }
 export interface OminiProjectPackage {
   format: 'omini-project';
-  version: typeof OMINI_PACKAGE_VERSION;
+  version: 1 | typeof OMINI_PACKAGE_VERSION;
   exportedAt: string;
   project: GameBlueprint;
   assets: OminiExportAssetReference[];
@@ -35,7 +39,7 @@ function safeFileName(name: string): string {
 }
 export function createOminiProjectPackage(
   project: GameBlueprint,
-  assets: Array<{ id: string; name: string; source?: string }>,
+  assets: Array<{ id: string; name: string; source?: string; scale?: number; position?: [number, number, number]; embeddedData?: string }>,
   exportedAt = new Date().toISOString(),
 ): OminiProjectPackage {
   const payload = { project, assets: assets.map((asset) => ({
@@ -43,7 +47,10 @@ export function createOminiProjectPackage(
     name: asset.name,
     fileName: safeFileName(asset.name),
     mediaType: 'model/gltf-binary' as const,
-    embedded: false as const,
+    embedded: Boolean(asset.embeddedData),
+    scale: Number.isFinite(asset.scale) && (asset.scale ?? 0) > 0 ? asset.scale! : 1,
+    position: asset.position && asset.position.every(Number.isFinite) ? [...asset.position] as [number, number, number] : [0, 0, 0],
+    ...(asset.embeddedData ? { data: asset.embeddedData } : {}),
   })) };
   return {
     format: 'omini-project',
@@ -69,7 +76,7 @@ export function parseOminiProjectPackage(raw: string): OminiProjectPackage {
 export function validateOminiProjectPackage(value: unknown): asserts value is OminiProjectPackage {
   if (!value || typeof value !== 'object') throw new Error('Project package has an invalid format.');
   const pkg = value as Partial<OminiProjectPackage>;
-  if (pkg.format !== 'omini-project' || pkg.version !== OMINI_PACKAGE_VERSION) throw new Error('Unsupported Omini project package version.');
+  if (pkg.format !== 'omini-project' || (pkg.version !== 1 && pkg.version !== OMINI_PACKAGE_VERSION)) throw new Error('Unsupported Omini project package version.');
   if (!validatePreviewBlueprint(pkg.project)) throw new Error('Project blueprint is missing or invalid.');
   if (!Array.isArray(pkg.assets) || !pkg.dependencies || pkg.dependencies.runtime !== 'three') throw new Error('Project package dependencies or assets are invalid.');
   if (!pkg.licensing || pkg.licensing.assetRightsMustBeVerified !== true || !Array.isArray(pkg.licensing.attribution)) throw new Error('Project licence metadata is missing.');
@@ -78,7 +85,7 @@ export function validateOminiProjectPackage(value: unknown): asserts value is Om
   if (checksum(stableJson(payload)) !== pkg.integrity.checksum) throw new Error('Project package integrity check failed.');
   const ids = new Set<string>();
   for (const asset of pkg.assets) {
-    if (!asset || typeof asset.id !== 'string' || !asset.id || ids.has(asset.id) || typeof asset.name !== 'string' || typeof asset.fileName !== 'string' || asset.embedded !== false) {
+    if (!asset || typeof asset.id !== 'string' || !asset.id || ids.has(asset.id) || typeof asset.name !== 'string' || typeof asset.fileName !== 'string' || typeof asset.embedded !== 'boolean' || (pkg.version === 1 && asset.embedded !== false) || (pkg.version === 2 && (!Number.isFinite(asset.scale) || (asset.scale as number) <= 0 || !Array.isArray(asset.position) || asset.position.length !== 3 || !asset.position.every(Number.isFinite))) || (asset.embedded && (typeof asset.data !== 'string' || asset.data.length > 16_777_216 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(asset.data))) || (!asset.embedded && asset.data !== undefined)) {
       throw new Error('Project contains an invalid or duplicate asset reference.');
     }
     ids.add(asset.id);
@@ -94,4 +101,17 @@ export function downloadOminiProjectPackage(pkg: OminiProjectPackage): void {
   anchor.click();
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+
+/** Decode a validated embedded GLB payload for local asset storage. */
+export function decodeEmbeddedOminiAsset(data: string): Blob {
+  if (data.length > 16_777_216 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data)) throw new Error('Embedded asset data is invalid or too large.');
+  const binary = atob(data);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  if (bytes.length < 12 || bytes.length > OMINI_EMBEDDED_ASSET_LIMIT) throw new Error('Embedded GLB is outside the supported size limit.');
+  const view = new DataView(bytes.buffer);
+  if (view.getUint32(0, true) !== 0x46546c67 || view.getUint32(4, true) !== 2 || view.getUint32(8, true) !== bytes.length) throw new Error('Embedded asset is not a valid GLB 2.0 file.');
+  return new Blob([bytes], { type: 'model/gltf-binary' });
 }
