@@ -89,7 +89,7 @@ export class ColyseusOnlineClient {
       playerId: options.playerId,
       displayName: options.displayName,
       color: options.color,
-      x, y, z,
+      position: [x, y, z],
       rotationY: options.rotationY ?? 0,
     }) as RoomLike;
     this.room = room;
@@ -108,7 +108,7 @@ export class ColyseusOnlineClient {
   sendPosition(position: [number, number, number], rotationY: number): boolean {
     if (!this.room || !position.every(Number.isFinite) || !Number.isFinite(rotationY)) return false;
     this.sequence += 1;
-    this.room.send('move', { sequence: this.sequence, x: position[0], y: position[1], z: position[2], rotationY });
+    this.room.send('move', { sequence: this.sequence, position, rotationY });
     return true;
   }
 
