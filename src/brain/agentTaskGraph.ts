@@ -1,0 +1,105 @@
+/**
+ * Omini AI Workshop task graph.
+ * Agents exchange typed task outputs and proposals; they never mutate renderer state.
+ */
+export type WorkshopTaskStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped';
+export type WorkshopTask<T = unknown> = {
+  id: string;
+  role: string;
+  dependsOn: string[];
+  priority?: number;
+  execute: (context: Readonly<Record<string, unknown>>) => Promise<T> | T;
+};
+export type WorkshopTaskResult = { id: string; role: string; status: WorkshopTaskStatus; output?: unknown; error?: string };
+export type WorkshopExecution = { results: WorkshopTaskResult[]; context: Record<string, unknown>; succeeded: boolean };
+
+export function validateWorkshopGraph(tasks: Array<Pick<WorkshopTask, 'id' | 'dependsOn'>>): void {
+  const ids = new Set<string>();
+  for (const task of tasks) {
+    if (!task.id || ids.has(task.id)) throw new Error('Workshop task IDs must be unique and non-empty.');
+    ids.add(task.id);
+  }
+  for (const task of tasks) for (const dependency of task.dependsOn) {
+    if (!ids.has(dependency) || dependency === task.id) throw new Error('Workshop task has an unknown or self dependency: ' + dependency);
+  }
+  const visiting = new Set<string>(), visited = new Set<string>();
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const visit = (id: string) => {
+    if (visiting.has(id)) throw new Error('Workshop task graph contains a dependency cycle.');
+    if (visited.has(id)) return;
+    visiting.add(id);
+    for (const dependency of byId.get(id)!.dependsOn) visit(dependency);
+    visiting.delete(id);
+    visited.add(id);
+  };
+  for (const task of tasks) visit(task.id);
+}
+
+export async function executeWorkshopGraph(tasks: WorkshopTask[], concurrency = 4): Promise<WorkshopExecution> {
+  validateWorkshopGraph(tasks);
+  const limit = Math.max(1, Math.min(8, Math.floor(concurrency) || 1));
+  const states = new Map<string, WorkshopTaskResult>(tasks.map((task) => [task.id, { id: task.id, role: task.role, status: 'pending' }]));
+  const context: Record<string, unknown> = {};
+  while ([...states.values()].some((item) => item.status === 'pending' || item.status === 'running')) {
+    let changed = false;
+    for (const task of tasks) {
+      const state = states.get(task.id)!;
+      if (state.status !== 'pending') continue;
+      const dependencies = task.dependsOn.map((id) => states.get(id)!);
+      if (dependencies.some((item) => item.status === 'failed' || item.status === 'skipped')) {
+        state.status = 'skipped'; state.error = 'A dependency did not complete.'; changed = true;
+      }
+    }
+    const ready = tasks.filter((task) => {
+      const state = states.get(task.id)!;
+      return state.status === 'pending' && task.dependsOn.every((id) => states.get(id)?.status === 'succeeded');
+    }).sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || a.id.localeCompare(b.id)).slice(0, limit);
+    if (!ready.length) {
+      if (!changed && [...states.values()].some((item) => item.status === 'pending')) throw new Error('Workshop graph cannot make progress.');
+      if (!changed) break;
+      continue;
+    }
+    for (const task of ready) states.get(task.id)!.status = 'running';
+    await Promise.all(ready.map(async (task) => {
+      const state = states.get(task.id)!;
+      try {
+        const output = await task.execute(Object.freeze({ ...context }));
+        context[task.id] = output;
+        state.output = output;
+        state.status = 'succeeded';
+      } catch (error) {
+        state.status = 'failed';
+        state.error = error instanceof Error ? error.message.slice(0, 300) : 'Task failed.';
+      }
+    }));
+  }
+  const results = tasks.map((task) => states.get(task.id)!);
+  return { results, context, succeeded: results.every((item) => item.status === 'succeeded') };
+}
+
+export type AgentArtifactProposal = {
+  path: string;
+  content: string;
+  agentId: string;
+  priority: number;
+  rationale: string;
+};
+export type ProposalMergeResult = { accepted: AgentArtifactProposal[]; conflicts: Array<{ path: string; winner: string; rejected: string[] }> };
+
+/** Deterministic path-level conflict resolution; ties are reported instead of silently overwritten. */
+export function resolveAgentArtifactProposals(proposals: AgentArtifactProposal[]): ProposalMergeResult {
+  const grouped = new Map<string, AgentArtifactProposal[]>();
+  for (const proposal of proposals) {
+    if (!proposal.path || proposal.path.startsWith('/') || proposal.path.split('/').includes('..') || !proposal.agentId || typeof proposal.content !== 'string') {
+      throw new Error('Agent artifact proposal contains an unsafe path or invalid data.');
+    }
+    grouped.set(proposal.path, [...(grouped.get(proposal.path) ?? []), proposal]);
+  }
+  const accepted: AgentArtifactProposal[] = [], conflicts: ProposalMergeResult['conflicts'] = [];
+  for (const [path, items] of grouped) {
+    const sorted = [...items].sort((a, b) => b.priority - a.priority || a.agentId.localeCompare(b.agentId));
+    accepted.push(sorted[0]);
+    if (sorted.length > 1) conflicts.push({ path, winner: sorted[0].agentId, rejected: sorted.slice(1).map((item) => item.agentId) });
+  }
+  return { accepted: accepted.sort((a, b) => a.path.localeCompare(b.path)), conflicts };
+}
