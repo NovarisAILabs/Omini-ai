@@ -11,6 +11,7 @@ type BrainFile = { path: string; language: string; content: string; purpose: str
 type BrainResult = {
   plan: BrainPlan; files: BrainFile[]; setup: string[]; runCommand: string;
   specialistReports?: { role: string; decisions: string[]; implementationNotes: string[]; risks: string[]; sourcePath?: string; profileLoaded?: boolean }[];
+  taskGraph?: { id: string; role: string; status: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped'; error?: string }[];
   review: { score: number; strengths: string[]; issues: string[]; verification: string[]; readyForPreview: boolean };
   providers: string[]; executionNote: string;
   staticValidation?: { passed: boolean; checks: string[]; issues: string[] };
@@ -287,6 +288,10 @@ export function BrainBuilderPanel({ onClose }: Props) {
                 <p className="mt-2 text-sm leading-relaxed text-slate-300">{result.plan.summary}</p>
                 <p className="mt-2 text-[10px] text-cyan-300/80">Specialist directory: {result.agentCatalog?.count ?? '—'} profiles across {result.agentCatalog?.divisions.length ?? '—'} divisions · {result.plan.specialists.length} selected for this build</p>
                 <div className="mt-3 flex flex-wrap gap-1.5">{result.plan.specialists.map((agent) => <span key={agent.role} title={agent.responsibility} className="rounded-md bg-white/5 px-2 py-1 text-[10px] text-slate-300">{agent.role}</span>)}</div>
+                {result.taskGraph && <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] p-3">
+                  <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Workshop task graph ({result.taskGraph.filter((task) => task.status === 'succeeded').length}/{result.taskGraph.length} completed)</summary>
+                  <div className="mt-2 grid gap-1 sm:grid-cols-2">{result.taskGraph.map((task) => <div key={task.id} className="flex items-center justify-between gap-2 rounded-md bg-black/20 px-2 py-1.5 text-[10px]"><span className="truncate text-slate-300">{task.role}</span><span className={task.status === 'succeeded' ? 'text-emerald-300' : task.status === 'failed' ? 'text-rose-300' : 'text-amber-200'}>{task.status}</span></div>)}</div>
+                </details>}
                 {result.specialistReports && <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] p-3">
                   <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Specialist reports ({result.specialistReports.length} agents completed)</summary>
                   <div className="mt-3 grid gap-3 md:grid-cols-2">{result.specialistReports.map((report) => <div key={report.role} className="rounded-lg bg-black/20 p-3">
