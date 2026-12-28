@@ -10,14 +10,18 @@ type BrainPlan = {
 type BrainFile = { path: string; language: string; content: string; purpose: string };
 type BrainResult = {
   plan: BrainPlan; files: BrainFile[]; setup: string[]; runCommand: string;
-  specialistReports?: { role: string; decisions: string[]; implementationNotes: string[]; risks: string[]; sourcePath?: string; profileLoaded?: boolean }[];
+  specialistReports?: { role: string; decisions: string[]; implementationNotes: string[]; risks: string[]; source?: string; sourcePath?: string; profileLoaded?: boolean }[];
+  taskGraph?: { id: string; role: string; status: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped'; error?: string }[];
+  workshopWarnings?: { role: string; status: 'failed' | 'skipped'; reason: string }[];
   review: { score: number; strengths: string[]; issues: string[]; verification: string[]; readyForPreview: boolean };
   providers: string[]; executionNote: string;
   staticValidation?: { passed: boolean; checks: string[]; issues: string[] };
-  agentCatalog?: { count: number; divisions: string[]; source: string };
+  agentCatalog?: { count: number; divisions: string[]; sources?: { agencyAgents: number; skillsClaudeCode: number } };
 };
 type Props = { onClose: () => void };
 type SavedWorkspace = { id: string; savedAt: string; name: string; result: BrainResult };
+type AgencyAgent = { id: string; name: string; division: string; responsibility: string; source: 'agency-agents' | 'skills-claude-code' };
+type AgencyDirectory = { agents: AgencyAgent[]; total: number; page: number; pageSize: number; pages: number; divisions: string[] };
 function crc32(bytes: Uint8Array): number {
   let crc = 0xffffffff;
   for (const byte of bytes) {
@@ -101,6 +105,12 @@ export function BrainBuilderPanel({ onClose }: Props) {
   const [copied, setCopied] = useState('');
   const [workspaceSaved, setWorkspaceSaved] = useState(false);
   const [workspaceMessage, setWorkspaceMessage] = useState('');
+  const [agentSearch, setAgentSearch] = useState('');
+  const [agentDivision, setAgentDivision] = useState('');
+  const [agentPage, setAgentPage] = useState(1);
+  const [agentDirectory, setAgentDirectory] = useState<AgencyDirectory>({ agents: [], total: 0, page: 1, pageSize: 8, pages: 1, divisions: [] });
+  const [agentDirectoryBusy, setAgentDirectoryBusy] = useState(false);
+  const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([]);
   const [savedWorkspaces, setSavedWorkspaces] = useState<SavedWorkspace[]>(() => {
     try {
       const raw = localStorage.getItem('omini-ai-brain-workspaces-v2');
@@ -114,6 +124,7 @@ export function BrainBuilderPanel({ onClose }: Props) {
   const [activePane, setActivePane] = useState<'code' | 'preview'>('code');
   const [editingFile, setEditingFile] = useState(false);
   const previewFrameRef = useRef<HTMLIFrameElement>(null);
+  const buildAbortRef = useRef<AbortController | null>(null);
   const [previewDiagnostics, setPreviewDiagnostics] = useState<string[]>([]);
   useEffect(() => {
     const receivePreviewDiagnostic = (event: MessageEvent) => {
@@ -122,17 +133,40 @@ export function BrainBuilderPanel({ onClose }: Props) {
       setPreviewDiagnostics((current) => [...current, event.data.message].slice(-8));
     };
     window.addEventListener('message', receivePreviewDiagnostic);
-    return () => window.removeEventListener('message', receivePreviewDiagnostic);
+    return () => {
+      window.removeEventListener('message', receivePreviewDiagnostic);
+      buildAbortRef.current?.abort(new Error('AI Brain panel closed.'));
+    }
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({ search: agentSearch, division: agentDivision, page: String(agentPage), pageSize: '8' });
+    setAgentDirectoryBusy(true);
+    fetch('/api/brain/agents?' + params.toString(), { signal: controller.signal })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not load the agency directory.');
+        setAgentDirectory(data as AgencyDirectory);
+      })
+      .catch((error) => {
+        if (!(error instanceof Error && error.name === 'AbortError')) setWorkspaceMessage(error instanceof Error ? error.message : 'Could not load the agency directory.');
+      })
+      .finally(() => { if (!controller.signal.aborted) setAgentDirectoryBusy(false); });
+    return () => controller.abort();
+  }, [agentSearch, agentDivision, agentPage]);
 
   const build = async (event: React.FormEvent) => {
     event.preventDefault();
     if (prompt.trim().length < 12) { setError('Describe the app in a little more detail (at least 12 characters).'); return; }
+    const controller = new AbortController();
+    buildAbortRef.current = controller;
     setBusy(true); setError(''); setResult(null);
     try {
       const response = await fetch('/api/brain/build-app', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: prompt.trim(), target }),
+        body: JSON.stringify({ prompt: prompt.trim(), target, agentIds: selectedAgentIds }),
+        signal: controller.signal,
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'The AI Brain could not complete this build.');
@@ -143,8 +177,12 @@ export function BrainBuilderPanel({ onClose }: Props) {
       setWorkspaceSaved(false);
       setWorkspaceMessage('Build complete. Save this project to keep a local copy on this device.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Build request failed.');
-    } finally { setBusy(false); }
+      if (err instanceof Error && err.name === 'AbortError') setWorkspaceMessage('Build cancelled. Running specialist work was asked to stop.');
+      else setError(err instanceof Error ? err.message : 'Build request failed.');
+    } finally {
+      if (buildAbortRef.current === controller) buildAbortRef.current = null;
+      setBusy(false);
+    }
   };
 
   const validateProject = async () => {
@@ -268,14 +306,47 @@ export function BrainBuilderPanel({ onClose }: Props) {
             <select id="brain-target" value={target} onChange={(e) => setTarget(e.target.value)} className="rounded-lg border border-white/10 bg-[#1a2231] px-3 py-2.5 text-sm text-white">
               <option value="web-app">Web application</option><option value="mobile-web">Mobile-first web app</option><option value="dashboard">Dashboard</option><option value="api">Backend API</option><option value="game">Game</option><option value="general">Choose for me</option>
             </select>
-            <button disabled={busy} className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-500 px-4 py-3 text-sm font-bold text-white disabled:opacity-60">
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-              {busy ? 'BRAIN IS BUILDING…' : 'BUILD APPLICATION'}
-            </button>
+            <div className="flex gap-2">
+              <button disabled={busy} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-500 px-4 py-3 text-sm font-bold text-white disabled:opacity-60">
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                {busy ? 'BRAIN IS BUILDING…' : 'BUILD APPLICATION'}
+              </button>
+              {busy && <button type="button" onClick={() => buildAbortRef.current?.abort(new Error('Build cancelled by the user.'))} className="rounded-xl border border-rose-400/30 px-3 py-3 text-sm font-semibold text-rose-200 hover:bg-rose-400/10">Cancel</button>}
+            </div>
             <div className="rounded-xl border border-white/8 bg-white/[0.03] p-3 text-xs leading-relaxed text-slate-400">
               <p className="mb-1 font-semibold text-slate-200">How the brain works</p>
               <p>Product planner → specialist implementation team → independent QA and security review.</p>
+              <p className="mt-2 text-cyan-200">Choose up to 5 specialists, or leave the selection empty for automatic matching.</p>
             </div>
+            <details className="rounded-xl border border-cyan-400/15 bg-white/[0.025] p-3">
+              <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Explore agency directory · {agentDirectory.total || '…'} profiles · {selectedAgentIds.length} selected</summary>
+              <div className="mt-3 grid gap-2">
+                <input value={agentSearch} onChange={(event) => { setAgentSearch(event.target.value); setAgentPage(1); }} placeholder="Search roles or skills…" className="w-full rounded-lg border border-white/10 bg-[#1a2231] px-3 py-2 text-xs text-white outline-none focus:border-cyan-400/60" />
+                <select value={agentDivision} onChange={(event) => { setAgentDivision(event.target.value); setAgentPage(1); }} className="w-full rounded-lg border border-white/10 bg-[#1a2231] px-3 py-2 text-xs text-white">
+                  <option value="">All divisions</option>
+                  {agentDirectory.divisions.map((division) => <option key={division} value={division}>{division}</option>)}
+                </select>
+                <div className="flex items-center justify-between text-[10px] text-slate-500">
+                  <span>{agentDirectoryBusy ? 'Loading profiles…' : agentDirectory.total + ' matching profiles'}</span>
+                  <span>Page {agentDirectory.page} / {agentDirectory.pages}</span>
+                </div>
+                <div className="grid gap-1.5">
+                  {agentDirectory.agents.map((agent) => {
+                    const selected = selectedAgentIds.includes(agent.id);
+                    return <button key={agent.id} type="button" onClick={() => setSelectedAgentIds((current) => selected ? current.filter((id) => id !== agent.id) : current.length < 5 ? [...current, agent.id] : current)} className={`rounded-lg border px-2.5 py-2 text-left ${selected ? 'border-cyan-300/50 bg-cyan-300/10' : 'border-white/10 bg-black/20'}`}>
+                      <span className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-200"><span>{agent.name}</span><span className={selected ? 'text-cyan-200' : 'text-slate-500'}>{selected ? 'Selected' : '＋ Select'}</span></span>
+                      <span className="mt-1 block text-[9px] text-slate-500">{agent.division} · {agent.source === 'skills-claude-code' ? 'Skills Hub' : 'Agency'} · {agent.responsibility}</span>
+                    </button>;
+                  })}
+                  {!agentDirectoryBusy && agentDirectory.agents.length === 0 && <p className="py-3 text-center text-[10px] text-slate-500">No matching profiles.</p>}
+                </div>
+                <div className="flex items-center justify-between">
+                  <button type="button" disabled={agentDirectory.page <= 1 || agentDirectoryBusy} onClick={() => setAgentPage((page) => Math.max(1, page - 1))} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] text-slate-300 disabled:opacity-40">Previous</button>
+                  <button type="button" disabled={agentDirectory.page >= agentDirectory.pages || agentDirectoryBusy} onClick={() => setAgentPage((page) => Math.min(agentDirectory.pages, page + 1))} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] text-slate-300 disabled:opacity-40">Next</button>
+                </div>
+                {selectedAgentIds.length > 0 && <button type="button" onClick={() => setSelectedAgentIds([])} className="text-left text-[10px] text-rose-300">Clear selected specialists</button>}
+              </div>
+            </details>
             {error && <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</p>}
           </form>
           <div className="min-h-[300px] overflow-hidden rounded-xl border border-white/10 bg-[#0b1019]">
@@ -285,12 +356,21 @@ export function BrainBuilderPanel({ onClose }: Props) {
               <div className="border-b border-white/10 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-lg font-bold">{result.plan.appName}</h3><p className="text-xs text-slate-400">{result.plan.appType}</p></div><span className="rounded-full border border-cyan-400/25 bg-cyan-400/10 px-3 py-1 text-xs text-cyan-200">QA score {result.review.score}/100</span></div>
                 <p className="mt-2 text-sm leading-relaxed text-slate-300">{result.plan.summary}</p>
-                <p className="mt-2 text-[10px] text-cyan-300/80">Specialist directory: {result.agentCatalog?.count ?? '—'} profiles across {result.agentCatalog?.divisions.length ?? '—'} divisions · {result.plan.specialists.length} selected for this build</p>
+                <p className="mt-2 text-[10px] text-cyan-300/80">Specialist directory: {result.agentCatalog?.count ?? '—'} profiles across {result.agentCatalog?.divisions.length ?? '—'} divisions · {result.agentCatalog?.sources?.agencyAgents ?? '—'} Agency + {result.agentCatalog?.sources?.skillsClaudeCode ?? '—'} Skills Hub · {result.plan.specialists.length} selected</p>
                 <div className="mt-3 flex flex-wrap gap-1.5">{result.plan.specialists.map((agent) => <span key={agent.role} title={agent.responsibility} className="rounded-md bg-white/5 px-2 py-1 text-[10px] text-slate-300">{agent.role}</span>)}</div>
+                {result.taskGraph && <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] p-3">
+                  <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Workshop task graph ({result.taskGraph.filter((task) => task.status === 'succeeded').length}/{result.taskGraph.length} completed)</summary>
+                  <div className="mt-2 grid gap-1 sm:grid-cols-2">{result.taskGraph.map((task) => <div key={task.id} className="flex items-center justify-between gap-2 rounded-md bg-black/20 px-2 py-1.5 text-[10px]"><span className="truncate text-slate-300">{task.role}</span><span className={task.status === 'succeeded' ? 'text-emerald-300' : task.status === 'failed' ? 'text-rose-300' : 'text-amber-200'}>{task.status}</span></div>)}</div>
+                </details>}
+                {result.workshopWarnings && result.workshopWarnings.length > 0 && <div role="status" className="mt-3 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3">
+                  <p className="text-xs font-semibold text-amber-200">Partial specialist completion · {result.workshopWarnings.length} issue(s)</p>
+                  <ul className="mt-2 grid gap-1 text-[10px] text-amber-100/80">{result.workshopWarnings.map((warning) => <li key={warning.role}><strong>{warning.role}</strong> · {warning.status}: {warning.reason}</li>)}</ul>
+                  <p className="mt-2 text-[10px] text-slate-400">The build continued using successful specialist reports. Review these gaps before relying on the generated project.</p>
+                </div>}
                 {result.specialistReports && <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] p-3">
                   <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Specialist reports ({result.specialistReports.length} agents completed)</summary>
                   <div className="mt-3 grid gap-3 md:grid-cols-2">{result.specialistReports.map((report) => <div key={report.role} className="rounded-lg bg-black/20 p-3">
-                    <p className="mb-1 text-xs font-semibold text-slate-200">{report.role}</p><p className="mb-2 text-[9px] text-slate-500">{report.profileLoaded ? 'Upstream agent profile loaded' : 'Role metadata fallback'}{report.sourcePath ? ' · ' + report.sourcePath : ''}</p>
+                    <p className="mb-1 text-xs font-semibold text-slate-200">{report.role}</p><p className="mb-2 text-[9px] text-slate-500">{report.profileLoaded ? 'Agency profile loaded' : report.source === 'skills-claude-code' ? 'Metadata-only profile · prompt text not imported' : 'Role metadata fallback'}{report.sourcePath ? ' · ' + report.sourcePath : ''}</p>
                     <ul className="list-disc space-y-1 pl-4 text-[10px] text-slate-400">{report.decisions.map((item, i) => <li key={i}>{item}</li>)}</ul>
                     {report.risks.length > 0 && <p className="mt-2 text-[10px] text-amber-300">Risks: {report.risks.join(' · ')}</p>}
                   </div>)}</div>

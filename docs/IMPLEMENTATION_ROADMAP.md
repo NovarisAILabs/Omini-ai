@@ -6,7 +6,7 @@ This roadmap preserves the agreed ten-stage product sequence. Technical engine w
 |---|---|---|
 | 1 | Foundation audit and architecture | Implemented on stage-1/foundation-architecture; PR #2 remains open. |
 | 2 | Runtime adapter foundation | Contracts and registry implemented on stage-2/runtime-adapter-foundation; PR #3 remains open. |
-| 3 | AI Workshop and agent orchestration | Existing AI helpers and agency catalogue are groundwork only. A real task graph, specialist execution, typed project changes, conflict resolution and build/repair loop remain to be completed. |
+| 3 | AI Workshop and agent orchestration | Expanded implementation on stage-3/ai-workshop-orchestration: dependency-aware specialist task graph, bounded parallel execution and deadlines, browser/panel cancellation propagation through specialist tasks and the isolated Docker process, immutable shared plan context, strict graph/path validation, deterministic artifact conflict reporting, durable local specialist memory, and an opt-in network-isolated Docker build runner. PR #12 remains open; sandbox image/cache configuration, Gemini request cancellation at the provider transport, Skills Hub prompt-text licensing confirmation, and multi-instance shared memory remain deployment work. |
 | 4 | World and asset generation | Implemented on stage-4/world-asset-generation; PR #5 open. Includes deterministic world assembly, biome environments, trails, asset matching and bounded Poly Haven auto-import. |
 | 5 | Gameplay and NPC intelligence | Implemented on stage-5/gameplay-npc-intelligence; quest/objective state, declarative interaction resolution, scheduled NPC decisions and bounded memory. PR #6 pending. |
 | 6 | Omini Console and controllers | Implemented on stage-6/omini-console-controllers; optional HUD toggle, touch controls, keyboard/mouse and standard gamepad input. PR #7 pending. |
@@ -67,3 +67,20 @@ The Stage 3 engine work added NPC state-machine integration, BVH raycasting, ada
 - The current package carries asset references, not model binaries. Imported GLB/glTF files still need to be supplied separately on another device; the UI reports this rather than pretending assets are embedded.
 - Native desktop/mobile builds, one-click hosting, binary asset bundling, provider-specific deployment adapters and signed release artefacts remain future export targets.
 - No new runtime dependency was introduced. The existing Three.js standalone export path is retained.
+
+
+## Stage 3 — AI Workshop delivery details
+
+- The existing Brain Builder now runs selected specialist roles as dependency-aware graph nodes rather than a bare Promise.all fan-out.
+- Specialist nodes share the approved plan, run with a bounded concurrency of four, and expose succeeded/failed/skipped state in the UI.
+- Build synthesis, static validation, one bounded repair pass and independent review remain explicit downstream phases.
+- Added an engine-neutral proposal merger that deterministically selects a path-level winner and records conflicts for review.
+- The upstream agency profiles remain pinned reference material; Omini does not claim that every catalogue entry is an independently hosted executable agent.
+- The orchestration endpoint never executes generated source directly. The optional Docker runner is the only execution path and remains disabled until a trusted prebuilt offline sandbox image is configured.
+
+- AI Workshop memory now persists locally through `OMINI_AGENT_MEMORY_PATH` and is reused by specialist role on matching project types.
+- An optional isolated build runner is integrated into the Brain Builder response. It only reports a successful build when a configured prebuilt sandbox image actually completes the offline build.
+- Specialist task graphs are capped at 64 nodes, with safe unique IDs, at most 32 unique dependencies per task, and bounded 1–120 second deadlines. Timed-out work is marked failed and downstream tasks are skipped.
+- Specialist execution receives abort signals; profile downloads and Groq fallback requests are cancelled on timeout, and the orchestrator stops awaiting Gemini work after the deadline.
+- Specialist context snapshots are deeply frozen. Artifact proposal paths normalize Windows separators before traversal checks and reject oversized or malformed proposals.
+- Specialist memory writes recover after transient filesystem failures; per-role and total entry limits are clamped and covered by tests.
