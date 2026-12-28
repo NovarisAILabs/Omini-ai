@@ -16,6 +16,9 @@
 - The Colyseus service filters matchmaking by world ID, caps rooms at 32 players, validates identities and coordinates, enforces monotonic movement sequences and a 25 ms movement interval, and synchronizes player/voice state.
 - Colyseus uses its official PostgreSQL-capable `@colyseus/database` driver for shared room matchmaking records and Redis Presence for cross-process pub/sub and shared presence.
 - Added unit tests for the Colyseus join and movement message contract.
+
+- Added the official `@colyseus/sdk` browser client adapter with world matchmaking, synchronized player snapshots, sequenced movement messages, voice-presence messages, leave handling and connection/error callbacks.
+- Added client-adapter regression tests; the browser adapter is available to the app but is not yet wired into the live Studio viewport, so the existing transport remains unchanged by default.
 - Local preview remains independent of all online services.
 
 ## Open-source integration
