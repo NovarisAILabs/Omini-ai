@@ -26,7 +26,7 @@ export async function runIsolatedProjectBuild(
   const started = Date.now();
   const executor = options.executor ?? (async (command, args, execOptions) => {
     const result = await execFileAsync(command, args, execOptions as never);
-    return { stdout: result.stdout, stderr: result.stderr };
+    return { stdout: String(result.stdout ?? ''), stderr: String(result.stderr ?? '') };
   });
   try {
     for (const file of files) {
