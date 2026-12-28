@@ -55,7 +55,15 @@ async function createAiInteraction(options: AiInteractionOptions): Promise<{ out
   let geminiError: unknown;
   if (ai && process.env.GEMINI_API_KEY?.trim()) {
     try {
-      const result = await ai.interactions.create(options as never);
+      const { signal, ...requestOptions } = options;
+      const request = ai.interactions.create(requestOptions as never);
+      const result = signal ? await Promise.race([
+        request,
+        new Promise<never>((_resolve, reject) => {
+          if (signal.aborted) reject(signal.reason || new Error('AI task was cancelled.'));
+          else signal.addEventListener('abort', () => reject(signal.reason || new Error('AI task was cancelled.')), { once: true });
+        }),
+      ]) : await request;
       const output = result.output_text?.trim();
       if (output) return { output_text: output, provider: 'gemini' };
       throw new Error('Gemini returned an empty response.');
