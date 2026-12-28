@@ -1706,9 +1706,15 @@ const onlineRoomStore = new JsonRoomStateStore<ReturnType<typeof onlineRoomRegis
   process.env.OMINI_ONLINE_STATE_PATH?.trim() || path.resolve(process.cwd(), 'data', 'online-rooms.json'),
 );
 let roomPersistenceQueue = Promise.resolve();
+let roomPersistTimer: ReturnType<typeof setTimeout> | undefined;
 function persistOnlineRooms(): void {
-  roomPersistenceQueue = roomPersistenceQueue.then(() => onlineRoomStore.save(onlineRoomRegistry.exportState()))
-    .catch((error) => console.error('[OnlineRooms] Could not persist room state:', error));
+  // Coalesce high-frequency movement updates into one bounded disk write every 500 ms.
+  if (roomPersistTimer) return;
+  roomPersistTimer = setTimeout(() => {
+    roomPersistTimer = undefined;
+    roomPersistenceQueue = roomPersistenceQueue.then(() => onlineRoomStore.save(onlineRoomRegistry.exportState()))
+      .catch((error) => console.error('[OnlineRooms] Could not persist room state:', error));
+  }, 500);
 }
 
 function getOrCreateRoom(roomId: string): RoomState {
