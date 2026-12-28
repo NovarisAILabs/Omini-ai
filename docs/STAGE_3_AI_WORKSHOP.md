@@ -10,7 +10,8 @@
 - Connected the existing AI Brain Builder to a task graph: the approved architecture plan is shared with selected specialists, specialist work runs concurrently, and implementation/repair/review continue as explicit later phases.
 - Added task graph status to the Brain Builder result and UI.
 - Retained the upstream agency repository as reference profiles only. Profile text is treated as untrusted reference material and cannot override system rules or the approved plan.
-- Added tests for dependency ordering, concurrent specialist branches, failures, skipped dependencies, cycle detection, deep immutable context snapshots, conflict resolution and portable path safety.
+- Added per-task execution deadlines (with abort signals), graph/task metadata limits, deep immutable context snapshots, and portable path validation that normalizes single-backslash Windows paths before checking traversal.
+- Added tests for timeout failure propagation, skipped dependants, graph size limits, duplicate dependencies, unsafe IDs and Windows path traversal.
 
 ## Current execution flow
 
