@@ -30,10 +30,13 @@ test('accepts monotonic authoritative movement and rejects stale or over-fast up
 test('disconnect keeps a bounded reconnect window and resumes the player', () => {
   const rooms = new OnlineRoomRegistry(8, 1000);
   rooms.join('room', player(), 100);
+  assert.equal(rooms.update('room', 'p1', 1, [1, 0, 1], 0, 130).ok, true);
   assert.equal(rooms.disconnect('room', 'p1', 200), true);
   assert.equal(rooms.snapshot('room')?.players.length, 0);
   const resumed = rooms.join('room', player(), 500);
   assert.equal(resumed.ok && resumed.resumed, true);
+  assert.equal(resumed.ok && resumed.sequence, 1);
+  assert.equal(rooms.update('room', 'p1', 2, [2, 0, 2], 0, 510).ok, true);
   assert.equal(rooms.prune(2000), 0);
 });
 
