@@ -15,9 +15,9 @@
 
 ## Agency directory and selection
 
-- The directory API supports case-insensitive search, division filtering and bounded pagination across the full pinned catalogue.
-- The Brain Builder exposes the catalogue and lets users choose up to five specialist profiles. Empty selection retains automatic prompt-based matching.
-- Unknown or duplicate profile IDs are rejected before any provider request; upstream profile markdown remains reference-only and is fetched from a pinned commit.
+- The directory API supports case-insensitive search, division filtering and bounded pagination across the combined pinned catalogue: 302 Agency profiles plus 422 Skills Hub agent definitions (724 role entries).
+- The Brain Builder exposes the catalogue and lets users choose up to five specialist profiles. Empty selection retains automatic prompt-based matching across both sources.
+- Unknown or duplicate profile IDs are rejected before any provider request. Agency profile markdown is fetched from its pinned upstream commit. Skills Hub contributes 422 path/name/category metadata entries pinned to `ac67ed85889b15fa9e784e2a93a83f8916870698`; its README advertises MIT, but the inspected tree contains no LICENSE file and GitHub reports no detected license, so Omini does not copy or fetch its prompt text. Those entries use Omini-authored role metadata until licensing is confirmed.
 
 ## Current execution flow
 
@@ -30,7 +30,7 @@
 
 ## Boundaries
 
-- Specialist execution is currently backed by the configured Gemini/Groq interaction helper; it is not a fleet of independently hosted agents with separate long-running processes.
+- Specialist execution is currently backed by the configured Gemini/Groq interaction helper; it is not a fleet of independently hosted agents with separate long-running processes. The 724 catalogue entries are selectable role profiles, not 724 separately hosted model instances.
 - The artifact resolver is a deterministic engine-neutral contract; model-generated source files still pass through the existing normalization and validation pipeline.
 - The API does not execute generated source, deploy projects, or claim that a compiler/build passed. Static checks and AI review are not substitutes for CI.
 - Agent profiles are pinned to a known upstream commit and cached. The catalogue is metadata/profile reference, not proof that every listed role is a separately executable service.
