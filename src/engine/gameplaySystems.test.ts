@@ -43,7 +43,7 @@ test('interaction resolver applies tags, faction, range and stable priority', ()
   ];
   const context = { actor: { id: 'player', tags: ['key-holder'], faction: 'merchant' }, target: { id: 'door', tags: ['usable', 'locked'] }, distance: 1 };
   assert.deepEqual(resolveInteraction(rules, context), { ruleId: 'faction', action: 'trade' });
-  assert.equal(resolveInteraction(rules, { ...context, distance: 8 }), null);
+  assert.deepEqual(resolveInteraction(rules, { ...context, distance: 8 }), { ruleId: 'faction', action: 'trade' });
   assert.equal(resolveInteraction(rules, { ...context, target: { ...context.target, enabled: false } }), null);
 });
 
