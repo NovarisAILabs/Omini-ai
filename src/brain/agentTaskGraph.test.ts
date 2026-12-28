@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { executeWorkshopGraph, resolveAgentArtifactProposals, validateWorkshopGraph } from './agentTaskGraph';
+import { canContinueWithPartialResults, executeWorkshopGraph, resolveAgentArtifactProposals, validateWorkshopGraph } from './agentTaskGraph';
 
 test('executes independent specialists concurrently after a shared planning task', async () => {
   const graph = await executeWorkshopGraph([
@@ -133,4 +133,13 @@ test('does not start specialist work when cancellation arrives before task execu
   assert.equal(invoked, false);
   assert.equal(result.results[0].status, 'failed');
   assert.equal(result.succeeded, false);
+});
+
+
+test('allows synthesis after partial independent specialist failures but requires a minimum success count', () => {
+  const partial = [{ status: 'succeeded' as const }, { status: 'failed' as const }, { status: 'skipped' as const }];
+  assert.equal(canContinueWithPartialResults(partial), true);
+  assert.equal(canContinueWithPartialResults(partial, 2), false);
+  assert.equal(canContinueWithPartialResults([{ status: 'failed' as const }]), false);
+  assert.equal(canContinueWithPartialResults(partial, 0), false);
 });
