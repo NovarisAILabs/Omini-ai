@@ -7,11 +7,17 @@
 - Task outputs are placed in a read-only shared context snapshot for downstream agents.
 - Failed tasks are reported explicitly and dependent work is marked skipped rather than silently continuing.
 - Added deterministic artifact proposal conflict resolution by path and priority, with rejected proposals reported for review; unsafe paths are rejected.
-- Connected the existing AI Brain Builder to a task graph: the approved architecture plan is shared with selected specialists, specialist work runs concurrently, and implementation/repair/review continue as explicit later phases.
+- Connected the existing AI Brain Builder to a task graph: the approved architecture plan is shared with selected specialists, specialist work runs concurrently, and implementation/repair/review continue as explicit later phases. Added a searchable, division-filtered, paginated agency directory; users can explicitly choose up to five profiles or leave selection empty for automatic role matching.
 - Added task graph status to the Brain Builder result and UI.
 - Retained the upstream agency repository as reference profiles only. Profile text is treated as untrusted reference material and cannot override system rules or the approved plan.
 - Added per-task execution deadlines (with abort signals), including cancellation propagation into specialist profile fetches, supported AI requests, and the isolated Docker build process; browser cancellation and panel closure abort the request, running specialists receive cancellation, and tasks not yet dispatched are not started. Graph/task metadata limits, deep immutable context snapshots, and portable path validation normalize Windows separators before checking traversal.
 - Added tests for timeout failure propagation, caller cancellation, pre-dispatch cancellation, skipped dependants, graph size limits, duplicate dependencies, unsafe IDs and Windows path traversal. Isolated build tests cover abort propagation to the container executor.
+
+## Agency directory and selection
+
+- The directory API supports case-insensitive search, division filtering and bounded pagination across the full pinned catalogue.
+- The Brain Builder exposes the catalogue and lets users choose up to five specialist profiles. Empty selection retains automatic prompt-based matching.
+- Unknown or duplicate profile IDs are rejected before any provider request; upstream profile markdown remains reference-only and is fetched from a pinned commit.
 
 ## Current execution flow
 
