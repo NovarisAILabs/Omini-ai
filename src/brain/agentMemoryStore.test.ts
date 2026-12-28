@@ -32,3 +32,18 @@ test('bounds entries and replaces matching project-role memory', async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('serializes concurrent specialist memory writes without losing entries', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'omini-agent-memory-'));
+  try {
+    const store = new AgentMemoryStore(path.join(dir, 'memory.json'), 10);
+    await Promise.all(Array.from({ length: 8 }, (_, index) => store.append({
+      role: 'Specialist ' + index, projectType: 'web', appName: 'Shared app',
+      decisions: ['Decision ' + index], lessons: [], updatedAt: new Date().toISOString(),
+    })));
+    const all = await Promise.all(Array.from({ length: 8 }, (_, index) => store.read('Specialist ' + index, 'web')));
+    assert.equal(all.flat().length, 8);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
