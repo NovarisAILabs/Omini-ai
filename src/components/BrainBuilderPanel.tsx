@@ -10,16 +10,16 @@ type BrainPlan = {
 type BrainFile = { path: string; language: string; content: string; purpose: string };
 type BrainResult = {
   plan: BrainPlan; files: BrainFile[]; setup: string[]; runCommand: string;
-  specialistReports?: { role: string; decisions: string[]; implementationNotes: string[]; risks: string[]; sourcePath?: string; profileLoaded?: boolean }[];
+  specialistReports?: { role: string; decisions: string[]; implementationNotes: string[]; risks: string[]; source?: string; sourcePath?: string; profileLoaded?: boolean }[];
   taskGraph?: { id: string; role: string; status: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped'; error?: string }[];
   review: { score: number; strengths: string[]; issues: string[]; verification: string[]; readyForPreview: boolean };
   providers: string[]; executionNote: string;
   staticValidation?: { passed: boolean; checks: string[]; issues: string[] };
-  agentCatalog?: { count: number; divisions: string[]; source: string };
+  agentCatalog?: { count: number; divisions: string[]; sources?: { agencyAgents: number; skillsClaudeCode: number } };
 };
 type Props = { onClose: () => void };
 type SavedWorkspace = { id: string; savedAt: string; name: string; result: BrainResult };
-type AgencyAgent = { id: string; name: string; division: string; responsibility: string };
+type AgencyAgent = { id: string; name: string; division: string; responsibility: string; source: 'agency-agents' | 'skills-claude-code' };
 type AgencyDirectory = { agents: AgencyAgent[]; total: number; page: number; pageSize: number; pages: number; divisions: string[] };
 function crc32(bytes: Uint8Array): number {
   let crc = 0xffffffff;
@@ -334,7 +334,7 @@ export function BrainBuilderPanel({ onClose }: Props) {
                     const selected = selectedAgentIds.includes(agent.id);
                     return <button key={agent.id} type="button" onClick={() => setSelectedAgentIds((current) => selected ? current.filter((id) => id !== agent.id) : current.length < 5 ? [...current, agent.id] : current)} className={`rounded-lg border px-2.5 py-2 text-left ${selected ? 'border-cyan-300/50 bg-cyan-300/10' : 'border-white/10 bg-black/20'}`}>
                       <span className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-200"><span>{agent.name}</span><span className={selected ? 'text-cyan-200' : 'text-slate-500'}>{selected ? 'Selected' : '＋ Select'}</span></span>
-                      <span className="mt-1 block text-[9px] text-slate-500">{agent.division} · {agent.responsibility}</span>
+                      <span className="mt-1 block text-[9px] text-slate-500">{agent.division} · {agent.source === 'skills-claude-code' ? 'Skills Hub' : 'Agency'} · {agent.responsibility}</span>
                     </button>;
                   })}
                   {!agentDirectoryBusy && agentDirectory.agents.length === 0 && <p className="py-3 text-center text-[10px] text-slate-500">No matching profiles.</p>}
@@ -355,7 +355,7 @@ export function BrainBuilderPanel({ onClose }: Props) {
               <div className="border-b border-white/10 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-lg font-bold">{result.plan.appName}</h3><p className="text-xs text-slate-400">{result.plan.appType}</p></div><span className="rounded-full border border-cyan-400/25 bg-cyan-400/10 px-3 py-1 text-xs text-cyan-200">QA score {result.review.score}/100</span></div>
                 <p className="mt-2 text-sm leading-relaxed text-slate-300">{result.plan.summary}</p>
-                <p className="mt-2 text-[10px] text-cyan-300/80">Specialist directory: {result.agentCatalog?.count ?? '—'} profiles across {result.agentCatalog?.divisions.length ?? '—'} divisions · {result.plan.specialists.length} selected for this build</p>
+                <p className="mt-2 text-[10px] text-cyan-300/80">Specialist directory: {result.agentCatalog?.count ?? '—'} profiles across {result.agentCatalog?.divisions.length ?? '—'} divisions · {result.agentCatalog?.sources?.agencyAgents ?? '—'} Agency + {result.agentCatalog?.sources?.skillsClaudeCode ?? '—'} Skills Hub · {result.plan.specialists.length} selected</p>
                 <div className="mt-3 flex flex-wrap gap-1.5">{result.plan.specialists.map((agent) => <span key={agent.role} title={agent.responsibility} className="rounded-md bg-white/5 px-2 py-1 text-[10px] text-slate-300">{agent.role}</span>)}</div>
                 {result.taskGraph && <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] p-3">
                   <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Workshop task graph ({result.taskGraph.filter((task) => task.status === 'succeeded').length}/{result.taskGraph.length} completed)</summary>
@@ -364,7 +364,7 @@ export function BrainBuilderPanel({ onClose }: Props) {
                 {result.specialistReports && <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] p-3">
                   <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Specialist reports ({result.specialistReports.length} agents completed)</summary>
                   <div className="mt-3 grid gap-3 md:grid-cols-2">{result.specialistReports.map((report) => <div key={report.role} className="rounded-lg bg-black/20 p-3">
-                    <p className="mb-1 text-xs font-semibold text-slate-200">{report.role}</p><p className="mb-2 text-[9px] text-slate-500">{report.profileLoaded ? 'Upstream agent profile loaded' : 'Role metadata fallback'}{report.sourcePath ? ' · ' + report.sourcePath : ''}</p>
+                    <p className="mb-1 text-xs font-semibold text-slate-200">{report.role}</p><p className="mb-2 text-[9px] text-slate-500">{report.profileLoaded ? 'Agency profile loaded' : report.source === 'skills-claude-code' ? 'Metadata-only profile · prompt text not imported' : 'Role metadata fallback'}{report.sourcePath ? ' · ' + report.sourcePath : ''}</p>
                     <ul className="list-disc space-y-1 pl-4 text-[10px] text-slate-400">{report.decisions.map((item, i) => <li key={i}>{item}</li>)}</ul>
                     {report.risks.length > 0 && <p className="mt-2 text-[10px] text-amber-300">Risks: {report.risks.join(' · ')}</p>}
                   </div>)}</div>
