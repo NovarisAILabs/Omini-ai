@@ -1337,7 +1337,7 @@ app.post('/api/brain/build-app', async (req, res) => {
   try {
     const { prompt, target, constraints, agentIds } = parsed.data;
     const matchedSpecialists = agentIds.length
-      ? agentIds.map((id) => ALL_AGENCY_SPECIALISTS.find((agent) => agent.id === id)).filter((agent): agent is (typeof AGENCY_SPECIALISTS)[number] => Boolean(agent))
+      ? agentIds.map((id) => ALL_AGENCY_SPECIALISTS.find((agent) => agent.id === id)).filter((agent): agent is (typeof ALL_AGENCY_SPECIALISTS)[number] => Boolean(agent))
       : selectAgencySpecialists(prompt, 6);
     if (matchedSpecialists.length !== agentIds.length && agentIds.length > 0) return res.status(400).json({ error: 'One or more selected agency profiles are not available.' });
     const planResult = await createAiInteraction({
