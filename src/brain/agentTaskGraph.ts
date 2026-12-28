@@ -97,7 +97,10 @@ export async function executeWorkshopGraph(tasks: WorkshopTask[], concurrency = 
       let abortListener: (() => void) | undefined;
       try {
         const output = await Promise.race([
-          Promise.resolve().then(() => task.execute(deepFreeze({ ...context }), controller.signal)),
+          Promise.resolve().then(() => {
+            if (controller.signal.aborted) throw controller.signal.reason ?? new Error('Workshop cancelled.');
+            return task.execute(deepFreeze({ ...context }), controller.signal);
+          }),
           new Promise<never>((_, reject) => {
             if (parentSignal?.aborted) reject(parentSignal.reason ?? new Error('Workshop cancelled by the caller.'));
             else if (parentSignal) {
