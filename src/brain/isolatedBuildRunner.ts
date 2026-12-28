@@ -14,7 +14,7 @@ export type SandboxExecutor = (command: string, args: string[], options: Record<
 
 export async function runIsolatedProjectBuild(
   files: GeneratedFile[],
-  options: { enabled?: boolean; image?: string; timeoutMs?: number; executor?: SandboxExecutor } = {},
+  options: { enabled?: boolean; image?: string; timeoutMs?: number; signal?: AbortSignal; executor?: SandboxExecutor } = {},
 ): Promise<IsolatedBuildResult> {
   if (!options.enabled || !options.image?.trim()) {
     return { status: 'not-configured', message: 'Isolated build execution is disabled. Configure OMINI_SANDBOX_ENABLED=true and a preloaded OMINI_SANDBOX_IMAGE.' };
@@ -22,6 +22,7 @@ export async function runIsolatedProjectBuild(
   if (files.length < 1 || files.length > 12 || files.some((file) => !file.path || file.path.startsWith('/') || file.path.split('/').includes('..') || file.content.length > 18_000)) {
     throw new Error('Project files do not meet the isolated build safety limits.');
   }
+  if (options.signal?.aborted) throw options.signal.reason ?? new Error('Build cancelled.');
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'omini-build-'));
   const started = Date.now();
   const executor = options.executor ?? (async (command, args, execOptions) => {
@@ -30,6 +31,7 @@ export async function runIsolatedProjectBuild(
   });
   try {
     for (const file of files) {
+      if (options.signal?.aborted) throw options.signal.reason ?? new Error('Build cancelled.');
       const destination = path.resolve(root, file.path);
       if (!destination.startsWith(root + path.sep)) throw new Error('Project file path escapes the isolated workspace.');
       await fs.mkdir(path.dirname(destination), { recursive: true });
@@ -46,11 +48,13 @@ export async function runIsolatedProjectBuild(
       '--volume', root + ':/workspace:rw', '--workdir=/workspace',
       options.image.trim(), 'sh', '-lc', command,
     ];
+    if (options.signal?.aborted) throw options.signal.reason ?? new Error('Build cancelled.');
     try {
-      const result = await executor('docker', args, { timeout: Math.min(180_000, Math.max(10_000, options.timeoutMs ?? 120_000)), maxBuffer: 250_000, windowsHide: true });
+      const result = await executor('docker', args, { timeout: Math.min(180_000, Math.max(10_000, options.timeoutMs ?? 120_000)), maxBuffer: 250_000, windowsHide: true, signal: options.signal });
       return { status: 'passed', durationMs: Date.now() - started, output: ((result.stdout ?? '') + '\n' + (result.stderr ?? '')).slice(-20_000), exitCode: 0 };
     } catch (error) {
       const failure = error as Error & { code?: number | string; stdout?: string; stderr?: string };
+      if (options.signal?.aborted) throw failure;
       return {
         status: 'failed',
         durationMs: Date.now() - started,
