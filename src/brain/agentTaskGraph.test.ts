@@ -68,3 +68,27 @@ test('rejects Windows-style traversal, drive paths and oversized artifact propos
     ]), /unsafe path/);
   }
 });
+
+test('normalizes single-backslash Windows traversal before validating artifact paths', () => {
+  for (const path of ['..\\secret.txt', 'folder\\..\\secret.txt', 'C:\\temp\\secret.txt']) {
+    assert.throws(() => resolveAgentArtifactProposals([
+      { path, content: 'x', agentId: 'agent', priority: 1, rationale: 'test' },
+    ]), /unsafe path/);
+  }
+});
+
+test('fails a timed-out specialist and skips its dependants', async () => {
+  const graph = await executeWorkshopGraph([
+    { id: 'slow', role: 'slow specialist', dependsOn: [], timeoutMs: 1000, execute: () => new Promise((resolve) => setTimeout(() => resolve('late'), 1500)) },
+    { id: 'dependent', role: 'builder', dependsOn: ['slow'], execute: () => 'should not run' },
+  ]);
+  assert.equal(graph.results[0].status, 'failed');
+  assert.match(graph.results[0].error || '', /timed out/);
+  assert.equal(graph.results[1].status, 'skipped');
+});
+
+test('rejects oversized graphs, unsafe task IDs and duplicate dependencies', () => {
+  assert.throws(() => validateWorkshopGraph(Array.from({ length: 65 }, (_, i) => ({ id: 'task-' + i, dependsOn: [] }))), /1 and 64/);
+  assert.throws(() => validateWorkshopGraph([{ id: '../bad', dependsOn: [] }]), /safe identifier/);
+  assert.throws(() => validateWorkshopGraph([{ id: 'task', dependsOn: ['x', 'x'] }, { id: 'x', dependsOn: [] }]), /metadata/);
+});
