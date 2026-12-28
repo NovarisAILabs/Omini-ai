@@ -33,7 +33,7 @@ export async function runIsolatedProjectBuild(
       const destination = path.resolve(root, file.path);
       if (!destination.startsWith(root + path.sep)) throw new Error('Project file path escapes the isolated workspace.');
       await fs.mkdir(path.dirname(destination), { recursive: true });
-      await fs.writeFile(destination, file.content, { encoding: 'utf8', mode: 0o600 });
+      await fs.writeFile(destination, file.content, { encoding: 'utf8', mode: 0o644 });
     }
     await fs.chmod(root, 0o777);
     const hasLock = files.some((file) => file.path === 'package-lock.json');
