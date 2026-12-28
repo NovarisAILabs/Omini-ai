@@ -9,6 +9,7 @@ on:
       - "stage-2/**"
       - "stage-3/**"
       - "stage-4/**"
+      - "stage-5/**"
   pull_request:
     branches:
       - main
