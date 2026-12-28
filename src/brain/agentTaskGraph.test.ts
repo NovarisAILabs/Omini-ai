@@ -77,12 +77,17 @@ test('normalizes single-backslash Windows traversal before validating artifact p
   }
 });
 
-test('fails a timed-out specialist and skips its dependants', async () => {
+test('aborts a timed-out specialist and skips its dependants', async () => {
+  let aborted = false;
   const graph = await executeWorkshopGraph([
-    { id: 'slow', role: 'slow specialist', dependsOn: [], timeoutMs: 1000, execute: () => new Promise((resolve) => setTimeout(() => resolve('late'), 1500)) },
+    { id: 'slow', role: 'slow specialist', dependsOn: [], timeoutMs: 1000, execute: (_context, signal) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => resolve('late'), 1500);
+      signal?.addEventListener('abort', () => { aborted = true; clearTimeout(timer); reject(signal.reason); }, { once: true });
+    }) },
     { id: 'dependent', role: 'builder', dependsOn: ['slow'], execute: () => 'should not run' },
   ]);
   assert.equal(graph.results[0].status, 'failed');
+  assert.equal(aborted, true);
   assert.match(graph.results[0].error || '', /timed out/);
   assert.equal(graph.results[1].status, 'skipped');
 });
