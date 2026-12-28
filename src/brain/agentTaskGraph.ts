@@ -57,6 +57,13 @@ function isSafeArtifactPath(value: string): boolean {
   return segments.every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
 }
 
+
+/** Allows independent specialist work to continue when enough specialists completed. */
+export function canContinueWithPartialResults(results: Array<Pick<WorkshopTaskResult, 'status'>>, minimumSuccessCount = 1): boolean {
+  if (!Number.isInteger(minimumSuccessCount) || minimumSuccessCount < 1) return false;
+  return results.filter((result) => result.status === 'succeeded').length >= minimumSuccessCount;
+}
+
 export async function executeWorkshopGraph(tasks: WorkshopTask[], concurrency = 4, parentSignal?: AbortSignal): Promise<WorkshopExecution> {
   validateWorkshopGraph(tasks);
   const limit = Math.max(1, Math.min(8, Math.floor(concurrency) || 1));
