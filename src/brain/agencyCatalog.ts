@@ -1,3 +1,5 @@
+import { SKILLS_AGENT_PATHS, SKILLS_AGENT_SOURCE_COMMIT, SKILLS_AGENT_SOURCE_URL } from './skillsAgentCatalog';
+
 /**
  * Omini AI Brain specialist catalog.
  * Agent metadata is derived from the MIT-licensed msitarzewski/agency-agents repository.
@@ -315,6 +317,7 @@ export type AgencySpecialist = {
   division: string;
   sourcePath: string;
   responsibility: string;
+  source: 'agency-agents' | 'skills-claude-code';
 };
 
 const titleCase = (value: string) => value
@@ -333,20 +336,43 @@ export const AGENCY_SPECIALISTS: AgencySpecialist[] = agencyPaths.map((sourcePat
   const fileName = parts[parts.length - 1];
   const name = titleCase(fileName);
   return {
-    id: fileName.replace(/\.md$/i, ''),
+    id: 'agency:' + fileName.replace(/\.md$/i, ''),
     name,
     division: divisionName(division),
     sourcePath,
+    source: 'agency-agents',
     responsibility: name + ' specialist for ' + divisionName(division).toLowerCase() + ' work.',
   };
 });
 
-export const AGENCY_AGENT_COUNT = AGENCY_SPECIALISTS.length;
-export const AGENCY_DIVISIONS = [...new Set(AGENCY_SPECIALISTS.map((agent) => agent.division))].sort();
+export const SKILLS_SPECIALISTS: AgencySpecialist[] = SKILLS_AGENT_PATHS.map((sourcePath) => {
+  const parts = sourcePath.split('/');
+  const division = parts[2] || 'specialized';
+  const fileName = parts[parts.length - 1];
+  const name = titleCase(fileName);
+  return {
+    id: 'skills:' + fileName.replace(/\.md$/i, ''),
+    name,
+    division: divisionName(division),
+    sourcePath,
+    source: 'skills-claude-code',
+    responsibility: name + ' specialist for ' + divisionName(division).toLowerCase() + ' work. Prompt text remains external pending explicit licence confirmation.',
+  };
+});
+
+export const ALL_AGENCY_SPECIALISTS: AgencySpecialist[] = [...AGENCY_SPECIALISTS, ...SKILLS_SPECIALISTS];
+export const AGENCY_AGENT_COUNT = ALL_AGENCY_SPECIALISTS.length;
+export const AGENCY_DIVISIONS = [...new Set(ALL_AGENCY_SPECIALISTS.map((agent) => agent.division))].sort();
+export const AGENCY_SOURCE_COUNTS = {
+  agencyAgents: AGENCY_SPECIALISTS.length,
+  skillsClaudeCode: SKILLS_SPECIALISTS.length,
+  skillsSourceCommit: SKILLS_AGENT_SOURCE_COMMIT,
+  skillsSourceUrl: SKILLS_AGENT_SOURCE_URL,
+};
 
 export function selectAgencySpecialists(request: string, limit = 6): AgencySpecialist[] {
   const tokens = request.toLowerCase().split(/[^a-z0-9]+/).filter((token) => token.length > 2);
-  const scored = AGENCY_SPECIALISTS.map((agent) => {
+  const scored = ALL_AGENCY_SPECIALISTS.map((agent) => {
     const haystack = (agent.id + ' ' + agent.name + ' ' + agent.division).toLowerCase();
     const score = tokens.reduce((total, token) => total + (haystack.includes(token) ? (agent.division.toLowerCase().includes(token) ? 2 : 3) : 0), 0);
     return { agent, score };
@@ -355,7 +381,7 @@ export function selectAgencySpecialists(request: string, limit = 6): AgencySpeci
   if (selected.length >= Math.min(3, limit)) return selected;
   const defaults = ['Software Architect', 'Frontend Developer', 'Backend Architect', 'UX Architect', 'Code Reviewer', 'DevOps Automator'];
   for (const name of defaults) {
-    const match = AGENCY_SPECIALISTS.find((agent) => agent.name.toLowerCase() === name.toLowerCase());
+    const match = ALL_AGENCY_SPECIALISTS.find((agent) => agent.name.toLowerCase() === name.toLowerCase());
     if (match && !selected.some((agent) => agent.id === match.id)) selected.push(match);
     if (selected.length >= limit) break;
   }
@@ -363,15 +389,17 @@ export function selectAgencySpecialists(request: string, limit = 6): AgencySpeci
 }
 
 
-export function searchAgencySpecialists(options: { search?: string; division?: string; page?: number; pageSize?: number } = {}) {
+export function searchAgencySpecialists(options: { search?: string; division?: string; source?: string; page?: number; pageSize?: number } = {}) {
   const search = (options.search ?? '').trim().toLowerCase().slice(0, 120);
   const division = (options.division ?? '').trim().toLowerCase();
+  const source = (options.source ?? '').trim().toLowerCase();
   const pageSize = Math.max(1, Math.min(100, Math.floor(options.pageSize ?? 20) || 20));
   const page = Math.max(1, Math.floor(options.page ?? 1) || 1);
   const filtered = AGENCY_SPECIALISTS.filter((agent) => {
     const matchesDivision = !division || agent.division.toLowerCase() === division;
     const matchesSearch = !search || (agent.name + ' ' + agent.division + ' ' + agent.id).toLowerCase().includes(search);
-    return matchesDivision && matchesSearch;
+    const matchesSource = !source || agent.source === source;
+    return matchesDivision && matchesSearch && matchesSource;
   });
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, pages);
