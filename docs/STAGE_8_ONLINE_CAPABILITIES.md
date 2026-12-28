@@ -5,7 +5,7 @@
 - Added a transport-independent online room registry with bounded room/player capacity.
 - Added strict room/player identity validation, normalized player display metadata and bounded position/rotation state.
 - Added monotonic movement sequencing and server-side movement rate limiting.
-- Added reconnect grace windows; a disconnected player can resume the same room identity before expiry.
+- Added reconnect grace windows; a disconnected player can resume the same room identity before expiry, including continuity of the server-side movement sequence.
 - Added room revisions and synchronized snapshots for clients.
 - Integrated the registry with the existing WebSocket room join, movement and disconnect lifecycle.
 - Extended the HTTP room-state snapshot with a revision number.
