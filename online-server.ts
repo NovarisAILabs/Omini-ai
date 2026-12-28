@@ -13,8 +13,8 @@ const production = process.env.NODE_ENV === 'production';
 if (production && !redisUrl) {
   throw new Error('OMINI distributed online server requires REDIS_URL for cross-process presence.');
 }
-if (production && !databaseUrl) {
-  throw new Error('OMINI distributed online server requires DATABASE_URL for shared room matchmaking storage.');
+if (production && (!databaseUrl || !/^postgres(?:ql)?:\/\//i.test(databaseUrl))) {
+  throw new Error('OMINI distributed online server requires a PostgreSQL DATABASE_URL for shared room matchmaking storage.');
 }
 
 const PlayerState = schema({
