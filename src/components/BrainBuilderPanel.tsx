@@ -19,6 +19,8 @@ type BrainResult = {
 };
 type Props = { onClose: () => void };
 type SavedWorkspace = { id: string; savedAt: string; name: string; result: BrainResult };
+type AgencyAgent = { id: string; name: string; division: string; responsibility: string };
+type AgencyDirectory = { agents: AgencyAgent[]; total: number; page: number; pageSize: number; pages: number; divisions: string[] };
 function crc32(bytes: Uint8Array): number {
   let crc = 0xffffffff;
   for (const byte of bytes) {
@@ -102,6 +104,12 @@ export function BrainBuilderPanel({ onClose }: Props) {
   const [copied, setCopied] = useState('');
   const [workspaceSaved, setWorkspaceSaved] = useState(false);
   const [workspaceMessage, setWorkspaceMessage] = useState('');
+  const [agentSearch, setAgentSearch] = useState('');
+  const [agentDivision, setAgentDivision] = useState('');
+  const [agentPage, setAgentPage] = useState(1);
+  const [agentDirectory, setAgentDirectory] = useState<AgencyDirectory>({ agents: [], total: 0, page: 1, pageSize: 8, pages: 1, divisions: [] });
+  const [agentDirectoryBusy, setAgentDirectoryBusy] = useState(false);
+  const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([]);
   const [savedWorkspaces, setSavedWorkspaces] = useState<SavedWorkspace[]>(() => {
     try {
       const raw = localStorage.getItem('omini-ai-brain-workspaces-v2');
@@ -130,6 +138,23 @@ export function BrainBuilderPanel({ onClose }: Props) {
     }
   }, []);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({ search: agentSearch, division: agentDivision, page: String(agentPage), pageSize: '8' });
+    setAgentDirectoryBusy(true);
+    fetch('/api/brain/agents?' + params.toString(), { signal: controller.signal })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not load the agency directory.');
+        setAgentDirectory(data as AgencyDirectory);
+      })
+      .catch((error) => {
+        if (!(error instanceof Error && error.name === 'AbortError')) setWorkspaceMessage(error instanceof Error ? error.message : 'Could not load the agency directory.');
+      })
+      .finally(() => { if (!controller.signal.aborted) setAgentDirectoryBusy(false); });
+    return () => controller.abort();
+  }, [agentSearch, agentDivision, agentPage]);
+
   const build = async (event: React.FormEvent) => {
     event.preventDefault();
     if (prompt.trim().length < 12) { setError('Describe the app in a little more detail (at least 12 characters).'); return; }
@@ -139,7 +164,7 @@ export function BrainBuilderPanel({ onClose }: Props) {
     try {
       const response = await fetch('/api/brain/build-app', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: prompt.trim(), target }),
+        body: JSON.stringify({ prompt: prompt.trim(), target, agentIds: selectedAgentIds }),
         signal: controller.signal,
       });
       const data = await response.json();
@@ -290,7 +315,37 @@ export function BrainBuilderPanel({ onClose }: Props) {
             <div className="rounded-xl border border-white/8 bg-white/[0.03] p-3 text-xs leading-relaxed text-slate-400">
               <p className="mb-1 font-semibold text-slate-200">How the brain works</p>
               <p>Product planner → specialist implementation team → independent QA and security review.</p>
+              <p className="mt-2 text-cyan-200">Choose up to 5 specialists, or leave the selection empty for automatic matching.</p>
             </div>
+            <details className="rounded-xl border border-cyan-400/15 bg-white/[0.025] p-3">
+              <summary className="cursor-pointer text-xs font-semibold text-cyan-200">Explore agency directory · {agentDirectory.total || '…'} profiles · {selectedAgentIds.length} selected</summary>
+              <div className="mt-3 grid gap-2">
+                <input value={agentSearch} onChange={(event) => { setAgentSearch(event.target.value); setAgentPage(1); }} placeholder="Search roles or skills…" className="w-full rounded-lg border border-white/10 bg-[#1a2231] px-3 py-2 text-xs text-white outline-none focus:border-cyan-400/60" />
+                <select value={agentDivision} onChange={(event) => { setAgentDivision(event.target.value); setAgentPage(1); }} className="w-full rounded-lg border border-white/10 bg-[#1a2231] px-3 py-2 text-xs text-white">
+                  <option value="">All divisions</option>
+                  {agentDirectory.divisions.map((division) => <option key={division} value={division}>{division}</option>)}
+                </select>
+                <div className="flex items-center justify-between text-[10px] text-slate-500">
+                  <span>{agentDirectoryBusy ? 'Loading profiles…' : agentDirectory.total + ' matching profiles'}</span>
+                  <span>Page {agentDirectory.page} / {agentDirectory.pages}</span>
+                </div>
+                <div className="grid gap-1.5">
+                  {agentDirectory.agents.map((agent) => {
+                    const selected = selectedAgentIds.includes(agent.id);
+                    return <button key={agent.id} type="button" onClick={() => setSelectedAgentIds((current) => selected ? current.filter((id) => id !== agent.id) : current.length < 5 ? [...current, agent.id] : current)} className={`rounded-lg border px-2.5 py-2 text-left ${selected ? 'border-cyan-300/50 bg-cyan-300/10' : 'border-white/10 bg-black/20'}`}>
+                      <span className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-200"><span>{agent.name}</span><span className={selected ? 'text-cyan-200' : 'text-slate-500'}>{selected ? 'Selected' : '＋ Select'}</span></span>
+                      <span className="mt-1 block text-[9px] text-slate-500">{agent.division} · {agent.responsibility}</span>
+                    </button>;
+                  })}
+                  {!agentDirectoryBusy && agentDirectory.agents.length === 0 && <p className="py-3 text-center text-[10px] text-slate-500">No matching profiles.</p>}
+                </div>
+                <div className="flex items-center justify-between">
+                  <button type="button" disabled={agentDirectory.page <= 1 || agentDirectoryBusy} onClick={() => setAgentPage((page) => Math.max(1, page - 1))} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] text-slate-300 disabled:opacity-40">Previous</button>
+                  <button type="button" disabled={agentDirectory.page >= agentDirectory.pages || agentDirectoryBusy} onClick={() => setAgentPage((page) => Math.min(agentDirectory.pages, page + 1))} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] text-slate-300 disabled:opacity-40">Next</button>
+                </div>
+                {selectedAgentIds.length > 0 && <button type="button" onClick={() => setSelectedAgentIds([])} className="text-left text-[10px] text-rose-300">Clear selected specialists</button>}
+              </div>
+            </details>
             {error && <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</p>}
           </form>
           <div className="min-h-[300px] overflow-hidden rounded-xl border border-white/10 bg-[#0b1019]">
