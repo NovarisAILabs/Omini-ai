@@ -10,7 +10,7 @@ This roadmap preserves the agreed ten-stage product sequence. Technical engine w
 | 4 | World and asset generation | Implemented on stage-4/world-asset-generation; PR #5 open. Includes deterministic world assembly, biome environments, trails, asset matching and bounded Poly Haven auto-import. |
 | 5 | Gameplay and NPC intelligence | Implemented on stage-5/gameplay-npc-intelligence; quest/objective state, declarative interaction resolution, scheduled NPC decisions and bounded memory. PR #6 pending. |
 | 6 | Omini Console and controllers | Implemented on stage-6/omini-console-controllers; optional HUD toggle, touch controls, keyboard/mouse and standard gamepad input. PR #7 pending. |
-| 7 | Playable preview | Robust play/test lifecycle, save/reload, diagnostics, input handling and mobile/desktop quality behaviour. |
+| 7 | Playable preview | Implemented on stage-7/playable-preview; versioned local save/reload, validated project restore, device quality profiles and regression coverage. PR #8 pending. |
 | 8 | Online capabilities | Optional rooms, synchronization, reconnection and server-authoritative features; local/offline preview must remain available. |
 | 9 | Full editor | Modular scene hierarchy, inspector, asset browser, terrain, animation, visual scripting and debugging over the same project model. |
 | 10 | Export ecosystem | Portable builds and deployment/export targets with dependency and licence packaging. |
@@ -34,3 +34,13 @@ The Stage 3 engine work added NPC state-machine integration, BVH raycasting, ada
 - Support keyboard, mouse, touch and gamepad/controller input.
 - Keep dedicated security hardening as its own later milestone, while preserving safe defaults now.
 - Complete and verify each stage before advancing; do not claim physical-device QA without an actual device run.
+
+
+## Stage 7 delivery details
+
+- Added a versioned preview-save envelope with strict blueprint validation, duplicate-ID rejection and safe parse errors.
+- Added local-device Save and Load controls. Loading restores the saved blueprint, rebuilds the generated-asset log and resets the viewport into edit/orbit mode; it does not overwrite the imported GLB asset store.
+- Added compact, balanced and high device quality profiles. The existing StudioViewport render-budget path continues to choose pixel ratio and post-processing based on software/WebGL capability; the new profile helper is covered independently for device constraints.
+- Corrected a floating-point precision assertion in the Stage 6 controller merge test so CI checks the intended numeric tolerance rather than binary floating-point representation.
+- Browser storage is device-local and browser-specific. Cloud sync and cross-device project transfer are not part of this stage.
+- Actual browser, touch-device, controller and GPU performance QA still require hands-on testing.
