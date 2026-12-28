@@ -45,3 +45,26 @@ test('rejects unsafe artifact paths', () => {
     { path: '../secret', content: 'x', agentId: 'agent', priority: 1, rationale: 'bad' },
   ]), /unsafe path/);
 });
+
+test('passes deeply immutable context snapshots to downstream specialists', async () => {
+  let nestedWasFrozen = false;
+  const graph = await executeWorkshopGraph([
+    { id: 'plan', role: 'architect', dependsOn: [], execute: () => ({ scope: { screens: ['home'] } }) },
+    { id: 'ux', role: 'ux', dependsOn: ['plan'], execute: (context) => {
+      const plan = context.plan as { scope: { screens: string[] } };
+      nestedWasFrozen = Object.isFrozen(plan) && Object.isFrozen(plan.scope) && Object.isFrozen(plan.scope.screens);
+      assert.throws(() => plan.scope.screens.push('unsafe'), TypeError);
+      return 'done';
+    } },
+  ]);
+  assert.equal(graph.succeeded, true);
+  assert.equal(nestedWasFrozen, true);
+});
+
+test('rejects Windows-style traversal, drive paths and oversized artifact proposals', () => {
+  for (const path of ['..\\\\secret.txt', 'C:\\\\temp\\\\secret.txt', 'a/../secret.txt', 'a/'.repeat(130) + 'x']) {
+    assert.throws(() => resolveAgentArtifactProposals([
+      { path, content: 'x', agentId: 'agent', priority: 1, rationale: 'test' },
+    ]), /unsafe path/);
+  }
+});
