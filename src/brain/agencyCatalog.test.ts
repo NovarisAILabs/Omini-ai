@@ -8,10 +8,11 @@ test('agency catalogue exposes its full profile count and divisions', () => {
 });
 
 test('search is case-insensitive and returns bounded non-overlapping pages', () => {
-  const first = searchAgencySpecialists({ search: 'frontend', page: 1, pageSize: 5 });
-  const second = searchAgencySpecialists({ search: 'FRONTEND', page: 2, pageSize: 5 });
-  assert.equal(first.total > 0, true);
-  assert.equal(first.agents.length <= 5, true);
+  const first = searchAgencySpecialists({ page: 1, pageSize: 5 });
+  const second = searchAgencySpecialists({ page: 2, pageSize: 5 });
+  assert.equal(searchAgencySpecialists({ search: 'frontend' }).total, searchAgencySpecialists({ search: 'FRONTEND' }).total);
+  assert.equal(first.total > 5, true);
+  assert.equal(first.agents.length, 5);
   assert.equal(first.page, 1);
   assert.equal(first.agents.some((agent) => second.agents.some((other) => other.id === agent.id)), false);
 });
