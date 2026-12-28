@@ -361,3 +361,25 @@ export function selectAgencySpecialists(request: string, limit = 6): AgencySpeci
   }
   return selected.slice(0, limit);
 }
+
+
+export function searchAgencySpecialists(options: { search?: string; division?: string; page?: number; pageSize?: number } = {}) {
+  const search = (options.search ?? '').trim().toLowerCase().slice(0, 120);
+  const division = (options.division ?? '').trim().toLowerCase();
+  const pageSize = Math.max(1, Math.min(100, Math.floor(options.pageSize ?? 20) || 20));
+  const page = Math.max(1, Math.floor(options.page ?? 1) || 1);
+  const filtered = AGENCY_SPECIALISTS.filter((agent) => {
+    const matchesDivision = !division || agent.division.toLowerCase() === division;
+    const matchesSearch = !search || (agent.name + ' ' + agent.division + ' ' + agent.id).toLowerCase().includes(search);
+    return matchesDivision && matchesSearch;
+  });
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, pages);
+  return {
+    agents: filtered.slice((safePage - 1) * pageSize, safePage * pageSize),
+    total: filtered.length,
+    page: safePage,
+    pageSize,
+    pages,
+  };
+}
