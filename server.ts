@@ -10,7 +10,7 @@ import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
-import { AGENCY_AGENT_COUNT, AGENCY_DIVISIONS, AGENCY_SPECIALISTS, selectAgencySpecialists } from './src/brain/agencyCatalog';
+import { AGENCY_AGENT_COUNT, AGENCY_DIVISIONS, AGENCY_SPECIALISTS, searchAgencySpecialists, selectAgencySpecialists } from './src/brain/agencyCatalog';
 import { validateGeneratedProject, normalizeGeneratedFiles } from './src/brain/projectValidation';
 import { executeWorkshopGraph } from './src/brain/agentTaskGraph';
 import { AgentMemoryStore } from './src/brain/agentMemoryStore';
@@ -1260,6 +1260,7 @@ const BrainBuildRequestSchema = z.object({
   prompt: z.string().trim().min(12).max(4000),
   target: z.enum(['web-app', 'mobile-web', 'dashboard', 'game', 'api', 'general']).default('web-app'),
   constraints: z.array(z.string().max(240)).max(12).default([]),
+  agentIds: z.array(z.string().min(1).max(100)).max(5).default([]).refine((ids) => new Set(ids).size === ids.length, 'Specialist selections must be unique.'),
 });
 const BrainPlanSchema = z.object({
   appName: z.string().min(2).max(80), appType: z.string().min(2).max(80),
@@ -1334,8 +1335,11 @@ app.post('/api/brain/build-app', async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: 'Describe the application in at least 12 characters (maximum 4,000).' });
   const providers: Array<'gemini' | 'groq'> = [];
   try {
-    const { prompt, target, constraints } = parsed.data;
-    const matchedSpecialists = selectAgencySpecialists(prompt, 6);
+    const { prompt, target, constraints, agentIds } = parsed.data;
+    const matchedSpecialists = agentIds.length
+      ? agentIds.map((id) => AGENCY_SPECIALISTS.find((agent) => agent.id === id)).filter((agent): agent is (typeof AGENCY_SPECIALISTS)[number] => Boolean(agent))
+      : selectAgencySpecialists(prompt, 6);
+    if (matchedSpecialists.length !== agentIds.length && agentIds.length > 0) return res.status(400).json({ error: 'One or more selected agency profiles are not available.' });
     const planResult = await createAiInteraction({
       model: 'gemini-helium',
       system_instruction: 'You are Omini AI Brain, the principal software architect of an autonomous application-building system. Convert the request into a concrete buildable product plan. Delegate to specialist roles: product manager, UX designer, frontend engineer, backend engineer, data architect, accessibility reviewer, QA engineer. This must be a complete application, not a feature inside an unrelated game. For game requests, keep mechanics fictional and age-appropriate; do not generate real-world weapon instructions, realistic weapon operation, graphic violence, or dangerous challenges. Prefer simple, secure, maintainable architecture. Never invent credentials or claim external services are connected. Return only JSON with appName, appType, summary, features, architecture, acceptanceCriteria, specialists.',
@@ -1511,9 +1515,15 @@ app.post('/api/brain/validate-project', (req, res) => {
 });
 
 app.get('/api/brain/agents', (req, res) => {
-  const query = String(req.query.search || '').trim().toLowerCase();
-  const agents = query ? AGENCY_SPECIALISTS.filter((agent) => (agent.name + ' ' + agent.division + ' ' + agent.id).toLowerCase().includes(query)) : AGENCY_SPECIALISTS;
-  res.json({ count: AGENCY_AGENT_COUNT, divisions: AGENCY_DIVISIONS, agents: agents.slice(0, 100), source: 'https://github.com/msitarzewski/agency-agents', license: 'MIT' });
+  const page = Number.parseInt(String(req.query.page || '1'), 10);
+  const pageSize = Number.parseInt(String(req.query.pageSize || '20'), 10);
+  const result = searchAgencySpecialists({
+    search: String(req.query.search || ''),
+    division: String(req.query.division || ''),
+    page: Number.isFinite(page) ? page : 1,
+    pageSize: Number.isFinite(pageSize) ? pageSize : 20,
+  });
+  res.json({ count: AGENCY_AGENT_COUNT, divisions: AGENCY_DIVISIONS, ...result, source: 'https://github.com/msitarzewski/agency-agents', license: 'MIT' });
 });
 
 app.get('/api/studio/status', (_req, res) => {
