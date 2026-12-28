@@ -46,7 +46,8 @@ import {
   type StudioServiceStatus,
   type ViewportTool,
 } from './lib/studioTypes';
-import type { CsgRecipe, ImportedAssetSource, ImportedGlbAsset, WorldSpec } from './lib/types';
+import type { CsgRecipe, ImportedAssetSource, ImportedGlbAsset, RemotePlayer, WorldSpec } from './lib/types';
+import { ColyseusOnlineClient } from './engine/colyseusOnlineClient';
 import { listStoredGlbAssets, storeGlbAsset } from './engine/projectAssetStore';
 import { DEFAULT_CYBERPUNK_GAME, PROMPT_IDEAS } from './lib/defaultCyberpunkGame';
 import { downloadStandaloneGame } from './lib/exportGame';
@@ -140,6 +141,11 @@ function OmniverseStudioApp() {
   // External & local assets
   const [groundTextureUrl, setGroundTextureUrl] = useState<string | null>(null);
   const [importedGlbs, setImportedGlbs] = useState<ImportedGlbAsset[]>([]);
+  const [remotePlayers, setRemotePlayers] = useState<RemotePlayer[]>([]);
+  const [onlineEndpoint, setOnlineEndpoint] = useState('ws://localhost:2567');
+  const [onlineConnected, setOnlineConnected] = useState(false);
+  const [onlineError, setOnlineError] = useState<string | null>(null);
+  const onlineClientRef = useRef<ColyseusOnlineClient | null>(null);
   const glbInputRef = useRef<HTMLInputElement | null>(null);
 
   // Connection status from backend
@@ -206,6 +212,71 @@ function OmniverseStudioApp() {
     }
   }, [showToast]);
   
+  const handleJoinOnline = useCallback(async () => {
+    if (!generatedWorld) {
+      showToast('Generate or open a world before joining an online room.');
+      return;
+    }
+    const endpoint = onlineEndpoint.trim();
+    if (!endpoint) {
+      setOnlineError('Enter the Colyseus server address first.');
+      return;
+    }
+    try {
+      setOnlineError(null);
+      const client = new ColyseusOnlineClient(endpoint);
+      const playerId = 'player-' + Date.now().toString(36);
+      const worldId = generatedWorld.title.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'omini-world';
+      const snapshot = await client.join({
+        worldId,
+        playerId,
+        displayName: (user?.displayName || 'Player').slice(0, 40),
+        color: '#38bdf8',
+        position: [...stats.playerPos] as [number, number, number],
+        rotationY: stats.playerYaw,
+      }, {
+        onState: (next) => setRemotePlayers(next.players.filter((player) => player.id !== playerId).map((player) => ({
+          id: player.id, displayName: player.displayName, color: player.color,
+          position: [player.x, player.y, player.z] as [number, number, number],
+          rotationY: player.rotationY, speaking: player.speaking, voiceJoined: player.voiceJoined,
+        }))),
+        onLeave: () => {
+          onlineClientRef.current = null;
+          setOnlineConnected(false);
+          setRemotePlayers([]);
+        },
+        onError: (_code, message) => setOnlineError(message || 'The online room reported a connection error.'),
+      });
+      onlineClientRef.current = client;
+      setOnlineConnected(true);
+      setRemotePlayers(snapshot.players.filter((player) => player.id !== playerId).map((player) => ({
+        id: player.id, displayName: player.displayName, color: player.color,
+        position: [player.x, player.y, player.z] as [number, number, number],
+        rotationY: player.rotationY, speaking: player.speaking, voiceJoined: player.voiceJoined,
+      })));
+      showToast('Joined online world: ' + worldId);
+    } catch (error) {
+      setOnlineConnected(false);
+      setOnlineError(error instanceof Error ? error.message : 'Could not join the online world.');
+    }
+  }, [generatedWorld, onlineEndpoint, showToast, stats.playerPos, stats.playerYaw, user]);
+
+  const handleLeaveOnline = useCallback(async () => {
+    const client = onlineClientRef.current;
+    onlineClientRef.current = null;
+    setOnlineConnected(false);
+    setRemotePlayers([]);
+    if (client) {
+      try { await client.leave(); } catch { /* connection is already considered closed locally */ }
+    }
+  }, []);
+
+  useEffect(() => () => {
+    const client = onlineClientRef.current;
+    onlineClientRef.current = null;
+    if (client) void client.leave().catch(() => {});
+  }, []);
+
   const handleWorldAssetResolved = useCallback((asset: ImportedGlbAsset, blob: Blob) => {
     setImportedGlbs((current) => current.some((entry) => entry.id === asset.id) ? current : [...current, asset]);
     storeGlbAsset(asset, blob).catch((error) => {
@@ -783,12 +854,22 @@ function OmniverseStudioApp() {
 
         {/* CENTER VIEWPORT: Interactive 3D WebGL Canvas */}
         <main className="relative min-w-0 flex-1 overflow-hidden rounded-xl border border-white/10 bg-[#0d1017] shadow-2xl">
+          {worldMode && generatedWorld && (
+            <div className="absolute left-3 top-3 z-20 flex max-w-[min(94%,460px)] flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-[#0b111d]/95 p-2 shadow-xl backdrop-blur">
+              {!onlineConnected && <input aria-label="Colyseus server address" value={onlineEndpoint} onChange={(event) => setOnlineEndpoint(event.target.value)} placeholder="ws://localhost:2567" className="min-w-0 flex-1 rounded-md border border-white/10 bg-[#171e2c] px-2 py-1.5 text-[11px] text-white outline-none focus:border-cyan-400/60" />}
+              <button type="button" onClick={() => onlineConnected ? void handleLeaveOnline() : void handleJoinOnline()} className="rounded-md border border-cyan-400/30 bg-cyan-500/10 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 hover:bg-cyan-500/20">
+                {onlineConnected ? 'Leave online' : 'Join online'}
+              </button>
+              <span className="text-[10px] text-slate-300">{onlineConnected ? remotePlayers.length + ' other players' : 'Offline preview'}</span>
+              {onlineError && <span role="status" className="w-full text-[10px] text-rose-300">{onlineError}</span>}
+            </div>
+          )}
           {worldMode && generatedWorld ? (
             <WorldViewport
               world={generatedWorld}
               cameraMode={viewportTool === 'orbit' ? 'orbit' : viewportTool === 'fly' ? 'fly' : 'walk'}
               lightingPreset="zenith"
-              remotePlayers={[]}
+              remotePlayers={remotePlayers}
               spawnedProps={[]}
               csgProps={[]}
               importedGlbs={importedGlbs}
@@ -798,7 +879,10 @@ function OmniverseStudioApp() {
               gameResetToken={resetSignal}
               selectedNpcId={selectedWorldNpcId}
               onSelectNpc={setSelectedWorldNpcId}
-              onPlayerMove={(position, rotationY) => setStats((current) => ({ ...current, playerPos: position, playerYaw: rotationY }))}
+              onPlayerMove={(position, rotationY) => {
+                setStats((current) => ({ ...current, playerPos: position, playerYaw: rotationY }));
+                onlineClientRef.current?.sendPosition(position, rotationY);
+              }}
               onGameHudUpdate={(hud) => setStats((current) => ({
                 ...current,
                 hp: hud.health,
