@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { AgentMemoryStore } from './agentMemoryStore';
+
+test('persists and retrieves role memory across store instances', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'omini-agent-memory-'));
+  const file = path.join(dir, 'memory.json');
+  try {
+    const first = new AgentMemoryStore(file);
+    await first.append({ role: 'UX Designer', projectType: 'dashboard', appName: 'Northstar', decisions: ['Use a responsive navigation rail.'], lessons: ['Keep filters keyboard accessible.'], updatedAt: new Date().toISOString() });
+    const restarted = new AgentMemoryStore(file);
+    const entries = await restarted.read('UX Designer', 'dashboard');
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].decisions[0], 'Use a responsive navigation rail.');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('bounds entries and replaces matching project-role memory', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'omini-agent-memory-'));
+  try {
+    const store = new AgentMemoryStore(path.join(dir, 'memory.json'), 2);
+    for (let i = 0; i < 4; i++) await store.append({ role: 'Builder', projectType: 'web', appName: 'App ' + i, decisions: ['Decision ' + i], lessons: [], updatedAt: new Date().toISOString() });
+    assert.equal((await store.read('Builder', 'web')).length, 2);
+    await store.append({ role: 'Builder', projectType: 'web', appName: 'App 3', decisions: ['Updated decision'], lessons: [], updatedAt: new Date().toISOString() });
+    assert.equal((await store.read('Builder', 'web')).at(-1)?.decisions[0], 'Updated decision');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
