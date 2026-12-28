@@ -12,7 +12,7 @@ import { GoogleGenAI } from '@google/genai';
 import { z } from 'zod';
 import { AGENCY_AGENT_COUNT, AGENCY_DIVISIONS, AGENCY_SOURCE_COUNTS, ALL_AGENCY_SPECIALISTS, searchAgencySpecialists, selectAgencySpecialists } from './src/brain/agencyCatalog';
 import { validateGeneratedProject, normalizeGeneratedFiles } from './src/brain/projectValidation';
-import { executeWorkshopGraph } from './src/brain/agentTaskGraph';
+import { canContinueWithPartialResults, executeWorkshopGraph } from './src/brain/agentTaskGraph';
 import { AgentMemoryStore } from './src/brain/agentMemoryStore';
 import { runIsolatedProjectBuild } from './src/brain/isolatedBuildRunner';
 import { listAssetProviders } from './src/engine/assetProviders';
@@ -1381,13 +1381,16 @@ app.post('/api/brain/build-app', async (req, res) => {
       })),
     ];
     const workshopRun = await executeWorkshopGraph(workshopTasks, 4, requestController.signal);
-    if (!workshopRun.succeeded) {
-      const failed = workshopRun.results.filter((item) => item.status === 'failed');
-      throw new Error('AI Workshop specialist task failed: ' + failed.map((item) => item.role + ': ' + item.error).join('; ').slice(0, 260));
-    }
-    const specialistResults = workshopRun.results
-      .filter((item) => item.id.startsWith('specialist:') && item.status === 'succeeded')
+    const specialistTasks = workshopRun.results.filter((item) => item.id.startsWith('specialist:'));
+    const specialistResults = specialistTasks
+      .filter((item) => item.status === 'succeeded')
       .map((item) => item.output);
+    const workshopWarnings = specialistTasks
+      .filter((item) => item.status !== 'succeeded')
+      .map((item) => ({ role: item.role, status: item.status, reason: item.error || 'Specialist did not complete.' }));
+    if (!canContinueWithPartialResults(specialistTasks, 1)) {
+      throw new Error('AI Workshop could not complete any specialist task. ' + workshopWarnings.map((item) => item.role + ': ' + item.reason).join('; ').slice(0, 220));
+    }
     await Promise.all(specialistResults.map(async (raw) => {
       const report = raw as { role: string; decisions: string[]; implementationNotes: string[]; risks: string[] };
       try {
@@ -1486,7 +1489,7 @@ app.post('/api/brain/build-app', async (req, res) => {
       signal: requestController.signal,
     });
     res.setHeader('X-AI-Provider', providers[providers.length - 1]);
-    return res.json({ brain: 'omini-ai-brain', plan, specialistReports: specialistResults, taskGraph: workshopRun.results.map(({ id, role, status, error }) => ({ id, role, status, ...(error ? { error } : {}) })), files: safeFiles, setup: build.setup, runCommand: build.runCommand, staticValidation, review, isolatedBuild, providers, agentCatalog: { count: AGENCY_AGENT_COUNT, divisions: AGENCY_DIVISIONS, sources: AGENCY_SOURCE_COUNTS }, executionNote: isolatedBuild.status === 'passed' ? 'Generated source passed the configured isolated container build. This does not deploy the project.' : isolatedBuild.status === 'failed' ? 'Generated source failed the isolated container build; inspect isolatedBuild.output for diagnostics.' : 'Source files were generated and reviewed by specialist agents. Durable local role memory is enabled. Isolated execution is not configured on this server.' });
+    return res.json({ brain: 'omini-ai-brain', plan, specialistReports: specialistResults, taskGraph: workshopRun.results.map(({ id, role, status, error }) => ({ id, role, status, ...(error ? { error } : {}) })), workshopWarnings, files: safeFiles, setup: build.setup, runCommand: build.runCommand, staticValidation, review, isolatedBuild, providers, agentCatalog: { count: AGENCY_AGENT_COUNT, divisions: AGENCY_DIVISIONS, sources: AGENCY_SOURCE_COUNTS }, executionNote: (workshopWarnings.length ? 'Some independent specialists did not complete; synthesis continued with successful reports. ' : '') + (isolatedBuild.status === 'passed' ? 'Generated source passed the configured isolated container build. This does not deploy the project.' : isolatedBuild.status === 'failed' ? 'Generated source failed the isolated container build; inspect isolatedBuild.output for diagnostics.' : 'Source files were generated and reviewed by specialist agents. Durable local role memory is enabled. Isolated execution is not configured on this server.') });
   } catch (err) {
     if (requestController.signal.aborted || req.aborted || res.destroyed) return;
     const info = extractGeminiError(err);
