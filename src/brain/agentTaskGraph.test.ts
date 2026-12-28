@@ -97,3 +97,26 @@ test('rejects oversized graphs, unsafe task IDs and duplicate dependencies', () 
   assert.throws(() => validateWorkshopGraph([{ id: '../bad', dependsOn: [] }]), /safe identifier/);
   assert.throws(() => validateWorkshopGraph([{ id: 'task', dependsOn: ['x', 'x'] }, { id: 'x', dependsOn: [] }]), /metadata/);
 });
+
+
+test('cancels running specialists and skips tasks that have not started', async () => {
+  const controller = new AbortController();
+  let specialistAborted = false;
+  const graphPromise = executeWorkshopGraph([
+    { id: 'slow-a', role: 'specialist A', dependsOn: [], execute: (_context, signal) => new Promise((resolve, reject) => {
+      signal?.addEventListener('abort', () => { specialistAborted = true; reject(signal.reason); }, { once: true });
+    }) },
+    { id: 'slow-b', role: 'specialist B', dependsOn: [], execute: (_context, signal) => new Promise((resolve, reject) => {
+      signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }) },
+    { id: 'later', role: 'later task', dependsOn: ['slow-a'], execute: () => 'must not run' },
+  ], 2, controller.signal);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  controller.abort(new Error('User cancelled the build.'));
+  const graph = await graphPromise;
+  assert.equal(specialistAborted, true);
+  assert.equal(graph.results[0].status, 'failed');
+  assert.equal(graph.results[1].status, 'failed');
+  assert.equal(graph.results[2].status, 'skipped');
+  assert.equal(graph.succeeded, false);
+});
