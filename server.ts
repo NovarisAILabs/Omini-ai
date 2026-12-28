@@ -51,6 +51,7 @@ type AiInteractionOptions = {
 };
 
 async function createAiInteraction(options: AiInteractionOptions): Promise<{ output_text: string; provider: 'gemini' | 'groq' }> {
+  if (options.signal?.aborted) throw options.signal.reason || new Error('AI task was cancelled.');
   let geminiError: unknown;
   if (ai && process.env.GEMINI_API_KEY?.trim()) {
     try {
