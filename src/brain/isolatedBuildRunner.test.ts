@@ -39,3 +39,24 @@ test('rejects unsafe paths before starting a container', async () => {
     enabled: true, image: 'omini-node-build:latest', executor: async () => ({})
   }), /safety limits/);
 });
+
+
+test('passes cancellation to the container process and propagates aborts', async () => {
+  const controller = new AbortController();
+  let receivedSignal: AbortSignal | undefined;
+  const pending = runIsolatedProjectBuild([{ path: 'package.json', content: '{}' }], {
+    enabled: true,
+    image: 'omini-node-build:latest',
+    signal: controller.signal,
+    executor: async (_command, _args, options) => {
+      receivedSignal = options.signal as AbortSignal;
+      return new Promise((_resolve, reject) => {
+        receivedSignal?.addEventListener('abort', () => reject(new Error('container process aborted')), { once: true });
+      });
+    },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  controller.abort(new Error('User cancelled build.'));
+  await assert.rejects(pending, /container process aborted/);
+  assert.equal(receivedSignal, controller.signal);
+});
