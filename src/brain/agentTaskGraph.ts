@@ -8,15 +8,18 @@ export type WorkshopTask<T = unknown> = {
   role: string;
   dependsOn: string[];
   priority?: number;
-  execute: (context: Readonly<Record<string, unknown>>) => Promise<T> | T;
+  timeoutMs?: number;
+  execute: (context: Readonly<Record<string, unknown>>, signal?: AbortSignal) => Promise<T> | T;
 };
 export type WorkshopTaskResult = { id: string; role: string; status: WorkshopTaskStatus; output?: unknown; error?: string };
 export type WorkshopExecution = { results: WorkshopTaskResult[]; context: Record<string, unknown>; succeeded: boolean };
 
 export function validateWorkshopGraph(tasks: Array<Pick<WorkshopTask, 'id' | 'dependsOn'>>): void {
+  if (!Array.isArray(tasks) || tasks.length === 0 || tasks.length > 64) throw new Error('Workshop graph must contain between 1 and 64 tasks.');
   const ids = new Set<string>();
   for (const task of tasks) {
-    if (!task.id || ids.has(task.id)) throw new Error('Workshop task IDs must be unique and non-empty.');
+    if (!task || typeof task.id !== 'string' || !/^[a-zA-Z0-9:_-]{1,100}$/.test(task.id) || ids.has(task.id)) throw new Error('Workshop task IDs must be unique and use safe identifier characters.');
+    if (typeof task.role !== 'string' || !task.role.trim() || task.role.length > 100 || !Array.isArray(task.dependsOn) || task.dependsOn.length > 32 || new Set(task.dependsOn).size !== task.dependsOn.length) throw new Error('Workshop task metadata is invalid.');
     ids.add(task.id);
   }
   for (const task of tasks) for (const dependency of task.dependsOn) {
@@ -49,7 +52,7 @@ function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
 
 function isSafeArtifactPath(value: string): boolean {
   if (typeof value !== 'string' || !value || value.length > 240 || value.includes(String.fromCharCode(0)) || value.startsWith('/') || /^[a-z]:/i.test(value)) return false;
-  const portable = value.replace(/\\\\/g, '/');
+  const portable = value.replace(/\\/g, '/');
   const segments = portable.split('/');
   return segments.every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
 }
@@ -81,8 +84,19 @@ export async function executeWorkshopGraph(tasks: WorkshopTask[], concurrency = 
     for (const task of ready) states.get(task.id)!.status = 'running';
     await Promise.all(ready.map(async (task) => {
       const state = states.get(task.id)!;
+      const timeoutMs = Math.max(1000, Math.min(120_000, Math.floor(task.timeoutMs ?? 90_000)));
+      const controller = new AbortController();
+      let timeout: ReturnType<typeof setTimeout> | undefined;
       try {
-        const output = await task.execute(deepFreeze({ ...context }));
+        const output = await Promise.race([
+          Promise.resolve().then(() => task.execute(deepFreeze({ ...context }), controller.signal)),
+          new Promise<never>((_, reject) => {
+            timeout = setTimeout(() => {
+              controller.abort(new Error('Task timed out.'));
+              reject(new Error('Task timed out after ' + timeoutMs + 'ms.'));
+            }, timeoutMs);
+          }),
+        ]);
         deepFreeze(output);
         context[task.id] = output;
         state.output = output;
@@ -90,6 +104,8 @@ export async function executeWorkshopGraph(tasks: WorkshopTask[], concurrency = 
       } catch (error) {
         state.status = 'failed';
         state.error = error instanceof Error ? error.message.slice(0, 300) : 'Task failed.';
+      } finally {
+        if (timeout) clearTimeout(timeout);
       }
     }));
   }
