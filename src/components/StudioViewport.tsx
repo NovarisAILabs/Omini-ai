@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -40,6 +41,9 @@ interface StudioViewportProps {
   importedGlbs: ImportedGlbAsset[];
   resetSignal: number;
   onStatsUpdate: (stats: LiveStudioStats) => void;
+  editorEnabled?: boolean;
+  selectedEntityId?: string | null;
+  onEntityTransform?: (id: string, position: [number, number, number]) => void;
 }
 
 function createRoadTextures(maxAniso: number) {
@@ -308,6 +312,9 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   importedGlbs,
   resetSignal,
   onStatsUpdate,
+  editorEnabled = false,
+  selectedEntityId = null,
+  onEntityTransform,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
@@ -323,6 +330,9 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   const groundTexRef = useRef(groundTextureUrl);
   const glbsRef = useRef(importedGlbs);
   const onStatsRef = useRef(onStatsUpdate);
+  const editorEnabledRef = useRef(editorEnabled);
+  const selectedEntityIdRef = useRef(selectedEntityId);
+  const onEntityTransformRef = useRef(onEntityTransform);
 
   const handlesRef = useRef<{
     rebuildScene: (bp: GameBlueprint) => void;
@@ -332,9 +342,13 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     applyLiveParams: () => void;
     resetView: () => void;
     resetGameState: () => void;
+    syncEditorSelection: () => void;
   } | null>(null);
 
   useEffect(() => { onStatsRef.current = onStatsUpdate; }, [onStatsUpdate]);
+  useEffect(() => { editorEnabledRef.current = editorEnabled; handlesRef.current?.syncEditorSelection(); }, [editorEnabled]);
+  useEffect(() => { selectedEntityIdRef.current = selectedEntityId; handlesRef.current?.syncEditorSelection(); }, [selectedEntityId]);
+  useEffect(() => { onEntityTransformRef.current = onEntityTransform; }, [onEntityTransform]);
   useEffect(() => { playModeRef.current = playMode; handlesRef.current?.resetGameState(); }, [playMode]);
   useEffect(() => {
     toolRef.current = viewportTool;
@@ -407,6 +421,22 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     camera.position.set(0.5, 3.2, 18.2);
 
     const controls = new OrbitControls(camera, renderer.domElement);
+    const transformControls = new TransformControls(camera, renderer.domElement);
+    transformControls.setMode('translate');
+    transformControls.setSpace('world');
+    transformControls.enabled = false;
+    scene.add(transformControls.getHelper());
+    const entityObjects = new Map<string, THREE.Object3D>();
+    transformControls.addEventListener('dragging-changed', (event) => { controls.enabled = !event.value; });
+    transformControls.addEventListener('mouseUp', () => {
+      const object = transformControls.object;
+      const id = selectedEntityIdRef.current;
+      if (!object || !id) return;
+      const entity = blueprintRef.current.entities.find((item) => item.id === id);
+      if (!entity || entity.type === 'player') return;
+      const y = entity.type === 'building' ? object.position.y - entity.scale[1] * 0.5 : object.position.y;
+      onEntityTransformRef.current?.(id, [object.position.x, y, object.position.z]);
+    });
     controls.target.set(0, 2.2, 2);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.06;
@@ -694,6 +724,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
 
     const rebuildScene = (bp: GameBlueprint) => {
       clearGroup(entitiesGroup);
+      entityObjects.clear();
       movers.length = 0;
       enemies.length = 0;
       enemyNavigation.clear();
@@ -723,6 +754,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
           playerYaw = 0;
           playerObj.root.position.copy(playerPos);
           scene.add(playerObj.root);
+          entityObjects.set(e.id, playerObj.root);
           continue;
         }
 
@@ -767,6 +799,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
           grp.position.set(e.position[0], sy * 0.5, e.position[2]);
           grp.rotation.set(...(e.rotation || [0, e.rotationY || 0, 0]));
           entitiesGroup.add(grp);
+          entityObjects.set(e.id, grp);
           continue;
         }
 
@@ -775,6 +808,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
           vg.position.set(e.position[0], e.position[1], e.position[2]);
           vg.rotation.set(...(e.rotation || [0, e.rotationY || 0, 0]));
           entitiesGroup.add(vg);
+          entityObjects.set(e.id, vg);
           movers.push({
             mesh: vg,
             baseY: e.position[1],
@@ -804,6 +838,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
           eg.position.set(e.position[0], e.position[1], e.position[2]);
           eg.rotation.set(...(e.rotation || [0, e.rotationY || 0, 0]));
           entitiesGroup.add(eg);
+          entityObjects.set(e.id, eg);
           enemies.push({
             id: e.id,
             mesh: eg,
@@ -844,8 +879,22 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
         pg.position.set(e.position[0], e.position[1], e.position[2]);
         pg.rotation.set(...(e.rotation || [0, e.rotationY || 0, 0]));
         entitiesGroup.add(pg);
+        entityObjects.set(e.id, pg);
       }
+      syncEditorSelection();
       applyLiveParams();
+    };
+
+    const syncEditorSelection = () => {
+      if (!editorEnabledRef.current || playModeRef.current || !selectedEntityIdRef.current) {
+        transformControls.detach();
+        transformControls.enabled = false;
+        return;
+      }
+      const target = entityObjects.get(selectedEntityIdRef.current);
+      if (!target) { transformControls.detach(); transformControls.enabled = false; return; }
+      transformControls.enabled = true;
+      transformControls.attach(target);
     };
 
     const resetView = () => {
@@ -903,7 +952,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       bolts.push({ mesh: bolt, vel: dir.multiplyScalar(48), life: 1.5 });
     };
 
-    handlesRef.current = { rebuildScene, loadHdri, loadGroundTex, syncGlbs, applyLiveParams, resetView, resetGameState };
+    handlesRef.current = { rebuildScene, loadHdri, loadGroundTex, syncGlbs, applyLiveParams, resetView, resetGameState, syncEditorSelection };
     rebuildScene(blueprintRef.current);
     resetView();
     if (blueprintRef.current.appliedHdriUrl) loadHdri(blueprintRef.current.appliedHdriUrl);
@@ -1225,6 +1274,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       defaultEnvTex.dispose();
       activeHdriTex?.dispose();
       pmrem.dispose();
+      transformControls.detach();
+      transformControls.dispose();
       controls.dispose();
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
