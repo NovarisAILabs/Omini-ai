@@ -765,6 +765,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
           }
 
           grp.position.set(e.position[0], sy * 0.5, e.position[2]);
+          grp.rotation.set(...(e.rotation || [0, e.rotationY || 0, 0]));
           entitiesGroup.add(grp);
           continue;
         }
@@ -772,7 +773,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
         if (e.type === 'vehicle') {
           const vg = buildHoverVehicle(e);
           vg.position.set(e.position[0], e.position[1], e.position[2]);
-          if (e.rotationY) vg.rotation.y = e.rotationY;
+          vg.rotation.set(...(e.rotation || [0, e.rotationY || 0, 0]));
           entitiesGroup.add(vg);
           movers.push({
             mesh: vg,
@@ -801,6 +802,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
           halo.rotation.x = Math.PI / 2;
           eg.add(hull, eye, halo);
           eg.position.set(e.position[0], e.position[1], e.position[2]);
+          eg.rotation.set(...(e.rotation || [0, e.rotationY || 0, 0]));
           entitiesGroup.add(eg);
           enemies.push({
             id: e.id,
@@ -840,6 +842,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
           pg.add(strip);
         }
         pg.position.set(e.position[0], e.position[1], e.position[2]);
+        pg.rotation.set(...(e.rotation || [0, e.rotationY || 0, 0]));
         entitiesGroup.add(pg);
       }
       applyLiveParams();
