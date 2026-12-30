@@ -27,11 +27,12 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
     const needle = query.trim().toLowerCase();
     return needle ? blueprint.entities.filter((entity) => entity.name.toLowerCase().includes(needle) || entity.type.toLowerCase().includes(needle)) : blueprint.entities;
   }, [blueprint.entities, query]);
-  const updateVector = (entity: GameEntity, field: 'position' | 'scale', axis: number, value: string) => {
+  const updateVector = (entity: GameEntity, field: 'position' | 'scale' | 'rotation', axis: number, value: string) => {
     const parsed = Number(value);
     if (!Number.isFinite(parsed)) return;
-    const next = [...entity[field]] as [number, number, number];
-    next[axis] = parsed;
+    const current = field === 'rotation' ? (entity.rotation || [0, entity.rotationY || 0, 0]) : entity[field];
+    const next = [...current] as [number, number, number];
+    next[axis] = field === 'rotation' ? (parsed * Math.PI) / 180 : parsed;
     onPatch(entity.id, { [field]: next });
   };
 
@@ -70,21 +71,18 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
                 <label className="space-y-1 text-xs text-slate-300">Base color<input type="color" value={selected.color} onChange={(event) => onPatch(selected.id, { color: event.target.value })} className="h-9 w-full rounded-md border border-white/10 bg-[#171e2c] p-1" /></label>
                 <label className="space-y-1 text-xs text-slate-300">Emissive<input type="color" value={selected.emissive || '#000000'} onChange={(event) => onPatch(selected.id, { emissive: event.target.value })} className="h-9 w-full rounded-md border border-white/10 bg-[#171e2c] p-1" /></label>
               </div>
-              {(['position', 'scale'] as const).map((field) => (
+              {(['position', 'scale', 'rotation'] as const).map((field) => (
                 <div key={field}>
-                  <div className="mb-2 text-xs font-semibold capitalize text-slate-200">{field}</div>
+                  <div className="mb-2 text-xs font-semibold capitalize text-slate-200">{field}{field === 'rotation' ? ' (degrees)' : ''}</div>
                   <div className="grid grid-cols-3 gap-2">
                     {axisLabels.map((axis, index) => (
                       <label key={axis} className="space-y-1 text-[10px] text-slate-400">{axis}
-                        <input type="number" step="0.1" value={selected[field][index]} onChange={(event) => updateVector(selected, field, index, event.target.value)} className="w-full rounded-md border border-white/10 bg-[#171e2c] px-2 py-2 text-xs text-white outline-none focus:border-cyan-400/60" />
+                        <input type="number" step="0.1" value={field === 'rotation' ? (((selected.rotation || [0, selected.rotationY || 0, 0])[index] * 180) / Math.PI) : selected[field][index]} onChange={(event) => updateVector(selected, field, index, event.target.value)} className="w-full rounded-md border border-white/10 bg-[#171e2c] px-2 py-2 text-xs text-white outline-none focus:border-cyan-400/60" />
                       </label>
                     ))}
                   </div>
                 </div>
               ))}
-              <label className="block space-y-1 text-xs text-slate-300">Y rotation (degrees)
-                <input type="number" step="1" value={((selected.rotationY || 0) * 180) / Math.PI} onChange={(event) => onPatch(selected.id, { rotationY: (Number(event.target.value) * Math.PI) / 180 })} className="w-full rounded-md border border-white/10 bg-[#171e2c] px-3 py-2 text-sm text-white outline-none focus:border-cyan-400/60" />
-              </label>
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={selected.type === 'player'} onClick={() => onDuplicate(selected.id)} className="inline-flex items-center gap-2 rounded-md border border-cyan-400/25 px-3 py-2 text-xs text-cyan-100 hover:bg-cyan-500/10 disabled:opacity-40"><Copy className="h-3.5 w-3.5" /> Duplicate</button>
                 <button type="button" disabled={selected.type === 'player'} onClick={() => onDelete(selected.id)} className="inline-flex items-center gap-2 rounded-md border border-rose-400/25 px-3 py-2 text-xs text-rose-200 hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" /> Delete</button>
