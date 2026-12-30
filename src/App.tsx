@@ -67,8 +67,10 @@ import {
   pushEditorHistory,
   redoEditorHistory,
   removeGameEntity,
+  sculptTerrain,
   undoEditorHistory,
   type EditableEntityPatch,
+  type TerrainBrushMode,
 } from './engine/editorModel';
 
 function buildLogsFromBlueprint(bp: GameBlueprint): StudioLogEntry[] {
@@ -132,6 +134,7 @@ function OmniverseStudioApp() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [editorTransformMode, setEditorTransformMode] = useState<'translate' | 'rotate' | 'scale'>('translate');
+  const [terrainBrushMode, setTerrainBrushMode] = useState<TerrainBrushMode | null>(null);
   const [editorHistory, setEditorHistory] = useState(EMPTY_EDITOR_HISTORY);
   const [viewportTool, setViewportTool] = useState<ViewportTool>('orbit');
   const [drawer, setDrawer] = useState<StudioDrawer>('none');
@@ -466,6 +469,17 @@ function OmniverseStudioApp() {
       setBlueprint(next);
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not update this scene object.');
+    }
+  };
+
+  const handleTerrainSculpt = (x: number, z: number) => {
+    try {
+      const next = sculptTerrain(blueprint, x, z, 18, 0.65, terrainBrushMode || 'raise');
+      setEditorHistory((history) => pushEditorHistory(history, blueprint));
+      setBlueprint(next);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not sculpt terrain.');
+      setTerrainBrushMode(null);
     }
   };
 
@@ -983,6 +997,8 @@ function OmniverseStudioApp() {
             editorEnabled={editorOpen}
             selectedEntityId={selectedEntityId}
             editorTransformMode={editorTransformMode}
+            terrainBrushMode={terrainBrushMode}
+            onTerrainSculpt={handleTerrainSculpt}
             onEntityTransform={handleEditorPatch}
           />
           )}
@@ -998,6 +1014,8 @@ function OmniverseStudioApp() {
               onDuplicate={handleEditorDuplicate}
               transformMode={editorTransformMode}
               onTransformModeChange={setEditorTransformMode}
+              terrainBrushMode={terrainBrushMode}
+              onTerrainBrushModeChange={setTerrainBrushMode}
               onImport={() => glbInputRef.current?.click()}
               onClose={() => setEditorOpen(false)}
             />
