@@ -4,6 +4,8 @@ import type { GameEntity, GameBlueprint } from '../lib/studioTypes';
 import type { ImportedGlbAsset } from '../lib/types';
 import type { EditableEntityPatch } from '../engine/editorModel';
 
+type EditorTransformMode = 'translate' | 'rotate' | 'scale';
+
 interface EditorWorkspaceProps {
   blueprint: GameBlueprint;
   importedGlbs: ImportedGlbAsset[];
@@ -12,6 +14,8 @@ interface EditorWorkspaceProps {
   onPatch: (id: string, patch: EditableEntityPatch) => void;
   onDelete: (id: string) => void;
   onDuplicate: (id: string) => void;
+  transformMode: EditorTransformMode;
+  onTransformModeChange: (mode: EditorTransformMode) => void;
   onImport: () => void;
   onClose: () => void;
 }
@@ -19,7 +23,7 @@ interface EditorWorkspaceProps {
 const axisLabels = ['X', 'Y', 'Z'] as const;
 
 export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
-  blueprint, importedGlbs, selectedEntityId, onSelect, onPatch, onDelete, onDuplicate, onImport, onClose,
+  blueprint, importedGlbs, selectedEntityId, onSelect, onPatch, onDelete, onDuplicate, transformMode, onTransformModeChange, onImport, onClose,
 }) => {
   const [query, setQuery] = useState('');
   const selected = blueprint.entities.find((entity) => entity.id === selectedEntityId) ?? null;
@@ -62,6 +66,11 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         </aside>
         <main className="min-h-0 overflow-y-auto border-b border-white/10 p-4 md:border-b-0 md:border-r">
           <div className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Inspector</div>
+          <div className="mb-4 grid grid-cols-3 gap-1 rounded-lg border border-white/10 bg-[#171e2c] p-1" aria-label="3D transform mode">
+            {([{ id: 'translate', label: 'Move' }, { id: 'rotate', label: 'Rotate' }, { id: 'scale', label: 'Scale' }] as const).map((mode) => (
+              <button key={mode.id} type="button" aria-pressed={transformMode === mode.id} onClick={() => onTransformModeChange(mode.id)} className={`rounded-md px-2 py-2 text-[11px] font-semibold transition-colors ${transformMode === mode.id ? 'bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/30' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}>{mode.label}</button>
+            ))}
+          </div>
           {selected ? (
             <div className="space-y-4">
               <label className="block space-y-1 text-xs text-slate-300">Object name
