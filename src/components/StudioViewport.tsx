@@ -891,6 +891,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
         transformControls.enabled = false;
         return;
       }
+      const selectedEntity = blueprintRef.current.entities.find((entity) => entity.id === selectedEntityIdRef.current);
+      if (!selectedEntity || selectedEntity.type === 'player') { transformControls.detach(); transformControls.enabled = false; return; }
       const target = entityObjects.get(selectedEntityIdRef.current);
       if (!target) { transformControls.detach(); transformControls.enabled = false; return; }
       transformControls.enabled = true;
