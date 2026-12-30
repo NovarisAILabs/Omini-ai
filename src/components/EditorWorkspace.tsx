@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Box, Copy, FolderOpen, Layers, Search, Trash2, X } from 'lucide-react';
 import type { GameEntity, GameBlueprint } from '../lib/studioTypes';
 import type { ImportedGlbAsset } from '../lib/types';
-import type { EditableEntityPatch } from '../engine/editorModel';
+import type { EditableEntityPatch, TerrainBrushMode } from '../engine/editorModel';
 
 type EditorTransformMode = 'translate' | 'rotate' | 'scale';
 
@@ -16,6 +16,8 @@ interface EditorWorkspaceProps {
   onDuplicate: (id: string) => void;
   transformMode: EditorTransformMode;
   onTransformModeChange: (mode: EditorTransformMode) => void;
+  terrainBrushMode: TerrainBrushMode | null;
+  onTerrainBrushModeChange: (mode: TerrainBrushMode | null) => void;
   onImport: () => void;
   onClose: () => void;
 }
@@ -23,7 +25,7 @@ interface EditorWorkspaceProps {
 const axisLabels = ['X', 'Y', 'Z'] as const;
 
 export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
-  blueprint, importedGlbs, selectedEntityId, onSelect, onPatch, onDelete, onDuplicate, transformMode, onTransformModeChange, onImport, onClose,
+  blueprint, importedGlbs, selectedEntityId, onSelect, onPatch, onDelete, onDuplicate, transformMode, onTransformModeChange, terrainBrushMode, onTerrainBrushModeChange, onImport, onClose,
 }) => {
   const [query, setQuery] = useState('');
   const selected = blueprint.entities.find((entity) => entity.id === selectedEntityId) ?? null;
@@ -70,6 +72,13 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             {([{ id: 'translate', label: 'Move' }, { id: 'rotate', label: 'Rotate' }, { id: 'scale', label: 'Scale' }] as const).map((mode) => (
               <button key={mode.id} type="button" aria-pressed={transformMode === mode.id} onClick={() => onTransformModeChange(mode.id)} className={`rounded-md px-2 py-2 text-[11px] font-semibold transition-colors ${transformMode === mode.id ? 'bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/30' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}>{mode.label}</button>
             ))}
+          </div>
+          <div className="mb-4 rounded-lg border border-emerald-400/20 bg-emerald-500/[.06] p-3">
+            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-emerald-200">Terrain sculpting</div>
+            <div className="grid grid-cols-4 gap-1">
+              {([{ id: null, label: 'Off' }, { id: 'raise', label: 'Raise' }, { id: 'lower', label: 'Lower' }, { id: 'smooth', label: 'Smooth' }] as const).map((mode) => <button key={mode.label} type="button" aria-pressed={terrainBrushMode === mode.id} onClick={() => onTerrainBrushModeChange(mode.id)} className={`rounded-md px-1 py-2 text-[10px] font-semibold ${terrainBrushMode === mode.id ? 'bg-emerald-400/20 text-emerald-100 ring-1 ring-emerald-300/30' : 'bg-white/5 text-slate-400 hover:text-white'}`}>{mode.label}</button>)}
+            </div>
+            <p className="mt-2 text-[10px] text-slate-400">Choose a brush, then drag across the 3D ground. Changes are saved in the project terrain data.</p>
           </div>
           {selected ? (
             <div className="space-y-4">
