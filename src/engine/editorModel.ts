@@ -1,5 +1,29 @@
 import type { GameBlueprint, GameEntity } from '../lib/studioTypes';
 
+export type TerrainBrushMode = 'raise' | 'lower' | 'smooth';
+export const TERRAIN_SEGMENTS = 32;
+export const TERRAIN_VERTEX_COUNT = (TERRAIN_SEGMENTS + 1) ** 2;
+
+export function sculptTerrain(blueprint: GameBlueprint, worldX: number, worldZ: number, radius = 18, strength = 1, mode: TerrainBrushMode = 'raise'): GameBlueprint {
+  if (![worldX, worldZ, radius, strength].every(Number.isFinite) || radius <= 0 || strength <= 0 || radius > 120 || strength > 5) throw new Error('Terrain brush settings are outside the safe range.');
+  const current = blueprint.terrain?.heights ?? Array(TERRAIN_VERTEX_COUNT).fill(0);
+  if (current.length !== TERRAIN_VERTEX_COUNT || !current.every(Number.isFinite)) throw new Error('Terrain data is invalid.');
+  const heights = [...current]; const spacing = 240 / TERRAIN_SEGMENTS; const snapshot = [...current];
+  for (let row = 0; row <= TERRAIN_SEGMENTS; row++) for (let col = 0; col <= TERRAIN_SEGMENTS; col++) {
+    const x = -120 + col * spacing; const z = -140 + row * spacing; const distance = Math.hypot(x - worldX, z - worldZ);
+    if (distance > radius) continue;
+    const falloff = (1 - distance / radius) ** 2; const index = row * (TERRAIN_SEGMENTS + 1) + col;
+    if (mode === 'raise') heights[index] = Math.min(12, heights[index] + strength * falloff);
+    else if (mode === 'lower') heights[index] = Math.max(-8, heights[index] - strength * falloff);
+    else {
+      let sum = 0; let count = 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const nr = row + dz; const nc = col + dx; if (nr < 0 || nr > TERRAIN_SEGMENTS || nc < 0 || nc > TERRAIN_SEGMENTS) continue; sum += snapshot[nr * (TERRAIN_SEGMENTS + 1) + nc]; count++; }
+      heights[index] += (sum / Math.max(1, count) - heights[index]) * Math.min(1, strength * falloff * 0.35);
+    }
+  }
+  return { ...blueprint, terrain: { segments: TERRAIN_SEGMENTS, heights } };
+}
+
 export type EditableEntityPatch = Partial<Pick<GameEntity,
   'name' | 'color' | 'emissive' | 'position' | 'scale' | 'rotationY' | 'rotation' | 'hover'
 >>;
