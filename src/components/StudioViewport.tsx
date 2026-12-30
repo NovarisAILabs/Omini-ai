@@ -44,6 +44,8 @@ interface StudioViewportProps {
   editorEnabled?: boolean;
   selectedEntityId?: string | null;
   editorTransformMode?: 'translate' | 'rotate' | 'scale';
+  terrainBrushMode?: import('../engine/editorModel').TerrainBrushMode | null;
+  onTerrainSculpt?: (x: number, z: number) => void;
   onEntityTransform?: (id: string, patch: import('../engine/editorModel').EditableEntityPatch) => void;
 }
 
@@ -316,6 +318,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   editorEnabled = false,
   selectedEntityId = null,
   editorTransformMode = 'translate',
+  terrainBrushMode = null,
+  onTerrainSculpt,
   onEntityTransform,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -335,6 +339,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   const editorEnabledRef = useRef(editorEnabled);
   const selectedEntityIdRef = useRef(selectedEntityId);
   const editorTransformModeRef = useRef(editorTransformMode);
+  const terrainBrushModeRef = useRef(terrainBrushMode);
+  const onTerrainSculptRef = useRef(onTerrainSculpt);
   const onEntityTransformRef = useRef(onEntityTransform);
 
   const handlesRef = useRef<{
@@ -352,6 +358,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   useEffect(() => { editorEnabledRef.current = editorEnabled; handlesRef.current?.syncEditorSelection(); }, [editorEnabled]);
   useEffect(() => { selectedEntityIdRef.current = selectedEntityId; handlesRef.current?.syncEditorSelection(); }, [selectedEntityId]);
   useEffect(() => { editorTransformModeRef.current = editorTransformMode; handlesRef.current?.syncEditorSelection(); }, [editorTransformMode]);
+  useEffect(() => { terrainBrushModeRef.current = terrainBrushMode; handlesRef.current?.syncEditorSelection(); }, [terrainBrushMode]);
+  useEffect(() => { onTerrainSculptRef.current = onTerrainSculpt; }, [onTerrainSculpt]);
   useEffect(() => { onEntityTransformRef.current = onEntityTransform; }, [onEntityTransform]);
   useEffect(() => { playModeRef.current = playMode; handlesRef.current?.resetGameState(); }, [playMode]);
   useEffect(() => {
@@ -546,7 +554,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     scene.add(roadMesh);
 
     const cityGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(240, 240),
+      new THREE.PlaneGeometry(240, 240, 32, 32),
       new THREE.MeshStandardMaterial({ color: '#11141d', roughness: 0.85, metalness: 0.2 }),
     );
     cityGround.rotation.x = -Math.PI / 2;
@@ -750,6 +758,15 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
         radius: Math.max(entity.scale[0], entity.scale[2]) * 0.6,
       })));
 
+      const terrainHeights = bp.terrain?.heights;
+      const groundPositions = cityGround.geometry.attributes.position as THREE.BufferAttribute;
+      for (let row = 0; row <= 32; row++) for (let col = 0; col <= 32; col++) {
+        const index = row * 33 + col;
+        groundPositions.setZ(index, terrainHeights?.length === 1089 && Number.isFinite(terrainHeights[index]) ? terrainHeights[index] : 0);
+      }
+      groundPositions.needsUpdate = true;
+      cityGround.geometry.computeVertexNormals();
+      cityGround.geometry.computeBoundingSphere();
       skyUniforms.uTop.value.set(bp.skyColor || '#241b35');
       skyUniforms.uHorizon.value.set(bp.horizonColor || '#e87f5a');
       scene.fog = new THREE.FogExp2(bp.horizonColor || bp.skyColor || '#e87f5a', bp.fogDensity || 0.011);
@@ -1003,13 +1020,28 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     window.addEventListener('keyup', onKeyUp);
 
     let downPos = { x: 0, y: 0 };
-    const onPointerDown = (e: PointerEvent) => { downPos = { x: e.clientX, y: e.clientY }; };
+    let terrainPainting = false;
+    const terrainRaycaster = new THREE.Raycaster();
+    const terrainPointer = new THREE.Vector2();
+    const paintTerrainAt = (event: PointerEvent) => {
+      if (!editorEnabledRef.current || playModeRef.current || !terrainBrushModeRef.current) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      terrainPointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+      terrainRaycaster.setFromCamera(terrainPointer, camera);
+      const hit = terrainRaycaster.intersectObject(cityGround, false)[0];
+      if (hit) onTerrainSculptRef.current?.(hit.point.x, hit.point.z);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      downPos = { x: e.clientX, y: e.clientY };
+      if (editorEnabledRef.current && terrainBrushModeRef.current && !playModeRef.current) { terrainPainting = true; paintTerrainAt(e); }
+    };
+    const onPointerMove = (e: PointerEvent) => { if (terrainPainting) paintTerrainAt(e); };
     const onPointerUp = (e: PointerEvent) => {
-      if (playModeRef.current && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 6) {
-        shoot();
-      }
+      terrainPainting = false;
+      if (playModeRef.current && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 6) shoot();
     };
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
 
     const onResize = () => {
@@ -1283,6 +1315,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('webglcontextlost', onLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onRestored);
