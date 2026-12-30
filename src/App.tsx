@@ -131,6 +131,7 @@ function OmniverseStudioApp() {
   const [showConsole, setShowConsole] = useState(true);
   const [editorOpen, setEditorOpen] = useState(false);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
+  const [editorTransformMode, setEditorTransformMode] = useState<'translate' | 'rotate' | 'scale'>('translate');
   const [editorHistory, setEditorHistory] = useState(EMPTY_EDITOR_HISTORY);
   const [viewportTool, setViewportTool] = useState<ViewportTool>('orbit');
   const [drawer, setDrawer] = useState<StudioDrawer>('none');
@@ -981,7 +982,8 @@ function OmniverseStudioApp() {
             onStatsUpdate={setStats}
             editorEnabled={editorOpen}
             selectedEntityId={selectedEntityId}
-            onEntityTransform={(id, position) => handleEditorPatch(id, { position })}
+            editorTransformMode={editorTransformMode}
+            onEntityTransform={handleEditorPatch}
           />
           )}
 
@@ -994,6 +996,8 @@ function OmniverseStudioApp() {
               onPatch={handleEditorPatch}
               onDelete={handleEditorDelete}
               onDuplicate={handleEditorDuplicate}
+              transformMode={editorTransformMode}
+              onTransformModeChange={setEditorTransformMode}
               onImport={() => glbInputRef.current?.click()}
               onClose={() => setEditorOpen(false)}
             />
