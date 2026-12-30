@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_CYBERPUNK_GAME } from '../lib/defaultCyberpunkGame';
+import {
+  EMPTY_EDITOR_HISTORY,
+  duplicateGameEntity,
+  patchGameEntity,
+  removeGameEntity,
+  pushEditorHistory,
+  redoEditorHistory,
+  undoEditorHistory,
+} from './editorModel';
+
+const original = structuredClone(DEFAULT_CYBERPUNK_GAME);
+const player = original.entities.find((entity) => entity.type === 'player')!;
+const ordinary = original.entities.find((entity) => entity.type !== 'player')!;
+
+test('editor patches only the selected entity and preserves other project data', () => {
+  const next = patchGameEntity(original, player.id, { name: 'Edited Player', position: [1, 2, 3] });
+  assert.equal(next.entities.find((entity) => entity.id === player.id)?.name, 'Edited Player');
+  assert.deepEqual(next.entities.find((entity) => entity.id === player.id)?.position, [1, 2, 3]);
+  assert.equal(next.gameTitle, original.gameTitle);
+});
+
+test('editor rejects invalid values and unknown entities', () => {
+  assert.throws(() => patchGameEntity(original, player.id, { scale: [1, 0, 1] }));
+  assert.throws(() => patchGameEntity(original, player.id, { color: 'red' }));
+  assert.throws(() => patchGameEntity(original, 'missing', { name: 'Nope' }));
+});
+
+test('player spawn is protected while ordinary entities can be removed', () => {
+  assert.throws(() => removeGameEntity(original, player.id));
+  assert.equal(removeGameEntity(original, ordinary.id).entities.some((entity) => entity.id === ordinary.id), false);
+});
+
+test('duplicate creates a uniquely identified offset copy without mutating source', () => {
+  const next = duplicateGameEntity(original, ordinary.id, 'copy-object-1');
+  const copy = next.entities.find((entity) => entity.id === 'copy-object-1');
+  assert.ok(copy);
+  assert.equal(copy.name, ordinary.name.slice(0, 112) + ' Copy');
+  assert.deepEqual(copy.position, [ordinary.position[0] + 1.5, ordinary.position[1], ordinary.position[2] + 1.5]);
+  assert.equal(original.entities.some((entity) => entity.id === 'copy-object-1'), false);
+  assert.throws(() => duplicateGameEntity(original, player.id, 'player-copy'));
+  assert.throws(() => duplicateGameEntity(original, ordinary.id, ordinary.id));
+});
+
+test('undo and redo preserve bounded immutable snapshots', () => {
+  const changed = patchGameEntity(original, player.id, { name: 'Changed' });
+  const history = pushEditorHistory(EMPTY_EDITOR_HISTORY, original);
+  const undone = undoEditorHistory(history, changed);
+  assert.equal(undone.blueprint.entities.find((entity) => entity.id === player.id)?.name, player.name);
+  const redone = redoEditorHistory(undone.history, undone.blueprint);
+  assert.equal(redone.blueprint.entities.find((entity) => entity.id === player.id)?.name, 'Changed');
+});
