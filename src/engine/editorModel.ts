@@ -1,7 +1,7 @@
 import type { GameBlueprint, GameEntity } from '../lib/studioTypes';
 
 export type EditableEntityPatch = Partial<Pick<GameEntity,
-  'name' | 'color' | 'emissive' | 'position' | 'scale' | 'rotationY' | 'hover'
+  'name' | 'color' | 'emissive' | 'position' | 'scale' | 'rotationY' | 'rotation' | 'hover'
 >>;
 
 export interface EditorHistoryState {
@@ -31,6 +31,9 @@ export function patchGameEntity(blueprint: GameBlueprint, entityId: string, patc
   }
   if (patch.rotationY !== undefined && !Number.isFinite(patch.rotationY)) {
     throw new Error('Rotation must be a finite number.');
+  }
+  if (patch.rotation && (patch.rotation.length !== 3 || !patch.rotation.every(Number.isFinite))) {
+    throw new Error('Rotation values must be finite numbers.');
   }
   return {
     ...blueprint,
