@@ -24,7 +24,13 @@ export interface GameHudBlueprint {
   ammo: string;
 }
 
+export interface TerrainBlueprint {
+  segments: 32;
+  heights: number[];
+}
+
 export interface GameBlueprint {
+  terrain?: TerrainBlueprint;
   gameTitle: string;
   prompt?: string;
   skyColor: string;
