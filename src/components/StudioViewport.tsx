@@ -46,6 +46,8 @@ interface StudioViewportProps {
   editorTransformMode?: 'translate' | 'rotate' | 'scale';
   terrainBrushMode?: import('../engine/editorModel').TerrainBrushMode | null;
   onTerrainSculpt?: (x: number, z: number) => void;
+  onTerrainStrokeStart?: () => void;
+  onTerrainStrokeEnd?: () => void;
   onEntityTransform?: (id: string, patch: import('../engine/editorModel').EditableEntityPatch) => void;
 }
 
@@ -341,6 +343,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   const editorTransformModeRef = useRef(editorTransformMode);
   const terrainBrushModeRef = useRef(terrainBrushMode);
   const onTerrainSculptRef = useRef(onTerrainSculpt);
+  const onTerrainStrokeStartRef = useRef(onTerrainStrokeStart);
+  const onTerrainStrokeEndRef = useRef(onTerrainStrokeEnd);
   const onEntityTransformRef = useRef(onEntityTransform);
 
   const handlesRef = useRef<{
@@ -360,6 +364,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   useEffect(() => { editorTransformModeRef.current = editorTransformMode; handlesRef.current?.syncEditorSelection(); }, [editorTransformMode]);
   useEffect(() => { terrainBrushModeRef.current = terrainBrushMode; handlesRef.current?.syncEditorSelection(); }, [terrainBrushMode]);
   useEffect(() => { onTerrainSculptRef.current = onTerrainSculpt; }, [onTerrainSculpt]);
+  useEffect(() => { onTerrainStrokeStartRef.current = onTerrainStrokeStart; }, [onTerrainStrokeStart]);
+  useEffect(() => { onTerrainStrokeEndRef.current = onTerrainStrokeEnd; }, [onTerrainStrokeEnd]);
   useEffect(() => { onEntityTransformRef.current = onEntityTransform; }, [onEntityTransform]);
   useEffect(() => { playModeRef.current = playMode; handlesRef.current?.resetGameState(); }, [playMode]);
   useEffect(() => {
@@ -1031,18 +1037,33 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       const hit = terrainRaycaster.intersectObject(cityGround, false)[0];
       if (hit) onTerrainSculptRef.current?.(hit.point.x, hit.point.z);
     };
+    const finishTerrainStroke = () => {
+      if (!terrainPainting) return;
+      terrainPainting = false;
+      controls.enabled = true;
+      onTerrainStrokeEndRef.current?.();
+    };
     const onPointerDown = (e: PointerEvent) => {
       downPos = { x: e.clientX, y: e.clientY };
-      if (editorEnabledRef.current && terrainBrushModeRef.current && !playModeRef.current) { terrainPainting = true; paintTerrainAt(e); }
+      if (editorEnabledRef.current && terrainBrushModeRef.current && !playModeRef.current) {
+        terrainPainting = true;
+        controls.enabled = false;
+        renderer.domElement.setPointerCapture?.(e.pointerId);
+        onTerrainStrokeStartRef.current?.();
+        paintTerrainAt(e);
+      }
     };
     const onPointerMove = (e: PointerEvent) => { if (terrainPainting) paintTerrainAt(e); };
     const onPointerUp = (e: PointerEvent) => {
-      terrainPainting = false;
+      finishTerrainStroke();
       if (playModeRef.current && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 6) shoot();
     };
+    const onPointerCancel = () => finishTerrainStroke();
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('pointercancel', onPointerCancel);
+    renderer.domElement.addEventListener('lostpointercapture', onPointerCancel);
 
     const onResize = () => {
       const w = container.clientWidth || window.innerWidth;
@@ -1317,6 +1338,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointercancel', onPointerCancel);
+      renderer.domElement.removeEventListener('lostpointercapture', onPointerCancel);
       renderer.domElement.removeEventListener('webglcontextlost', onLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onRestored);
       clearGroup(entitiesGroup);
