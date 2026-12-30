@@ -6,6 +6,8 @@ import {
   duplicateGameEntity,
   patchGameEntity,
   removeGameEntity,
+  sculptTerrain,
+  TERRAIN_VERTEX_COUNT,
   pushEditorHistory,
   redoEditorHistory,
   undoEditorHistory,
@@ -54,4 +56,20 @@ test('undo and redo preserve bounded immutable snapshots', () => {
   assert.equal(undone.blueprint.entities.find((entity) => entity.id === player.id)?.name, player.name);
   const redone = redoEditorHistory(undone.history, undone.blueprint);
   assert.equal(redone.blueprint.entities.find((entity) => entity.id === player.id)?.name, 'Changed');
+});
+
+
+test('terrain brush creates bounded persistent height data and raises a local area', () => {
+  const raised = sculptTerrain(original, 0, -20, 20, 2, 'raise');
+  assert.equal(raised.terrain?.heights.length, TERRAIN_VERTEX_COUNT);
+  assert.ok(raised.terrain!.heights.some((height) => height > 0));
+  assert.equal(raised.terrain!.heights[0], 0);
+  const lowered = sculptTerrain(raised, 0, -20, 20, 1, 'lower');
+  assert.ok(lowered.terrain!.heights.every((height) => height >= -8 && height <= 12));
+  assert.equal(original.terrain, undefined);
+});
+
+test('terrain brush rejects unsafe settings and malformed terrain arrays', () => {
+  assert.throws(() => sculptTerrain(original, 0, 0, 200, 1, 'raise'));
+  assert.throws(() => sculptTerrain({ ...original, terrain: { segments: 32, heights: [1] } }, 0, 0));
 });
