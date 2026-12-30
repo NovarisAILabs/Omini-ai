@@ -20,11 +20,14 @@ test('editor patches only the selected entity and preserves other project data',
   assert.equal(next.entities.find((entity) => entity.id === player.id)?.name, 'Edited Player');
   assert.deepEqual(next.entities.find((entity) => entity.id === player.id)?.position, [1, 2, 3]);
   assert.equal(next.gameTitle, original.gameTitle);
+  const rotated = patchGameEntity(original, ordinary.id, { rotation: [0.2, 0.4, 0.6] });
+  assert.deepEqual(rotated.entities.find((entity) => entity.id === ordinary.id)?.rotation, [0.2, 0.4, 0.6]);
 });
 
 test('editor rejects invalid values and unknown entities', () => {
   assert.throws(() => patchGameEntity(original, player.id, { scale: [1, 0, 1] }));
   assert.throws(() => patchGameEntity(original, player.id, { color: 'red' }));
+  assert.throws(() => patchGameEntity(original, player.id, { rotation: [0, Number.NaN, 0] }));
   assert.throws(() => patchGameEntity(original, 'missing', { name: 'Nope' }));
 });
 
