@@ -472,10 +472,13 @@ function OmniverseStudioApp() {
     }
   };
 
+  const handleTerrainStrokeStart = () => {
+    setEditorHistory((history) => pushEditorHistory(history, blueprint));
+  };
+
   const handleTerrainSculpt = (x: number, z: number) => {
     try {
       const next = sculptTerrain(blueprint, x, z, 18, 0.65, terrainBrushMode || 'raise');
-      setEditorHistory((history) => pushEditorHistory(history, blueprint));
       setBlueprint(next);
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not sculpt terrain.');
@@ -998,6 +1001,7 @@ function OmniverseStudioApp() {
             selectedEntityId={selectedEntityId}
             editorTransformMode={editorTransformMode}
             terrainBrushMode={terrainBrushMode}
+            onTerrainStrokeStart={handleTerrainStrokeStart}
             onTerrainSculpt={handleTerrainSculpt}
             onEntityTransform={handleEditorPatch}
           />
