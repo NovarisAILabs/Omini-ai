@@ -135,6 +135,8 @@ function OmniverseStudioApp() {
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [editorTransformMode, setEditorTransformMode] = useState<'translate' | 'rotate' | 'scale'>('translate');
   const [terrainBrushMode, setTerrainBrushMode] = useState<TerrainBrushMode | null>(null);
+  const [terrainBrushRadius, setTerrainBrushRadius] = useState(18);
+  const [terrainBrushStrength, setTerrainBrushStrength] = useState(0.65);
   const [editorHistory, setEditorHistory] = useState(EMPTY_EDITOR_HISTORY);
   const [viewportTool, setViewportTool] = useState<ViewportTool>('orbit');
   const [drawer, setDrawer] = useState<StudioDrawer>('none');
@@ -478,7 +480,7 @@ function OmniverseStudioApp() {
 
   const handleTerrainSculpt = (x: number, z: number) => {
     try {
-      const next = sculptTerrain(blueprint, x, z, 18, 0.65, terrainBrushMode || 'raise');
+      const next = sculptTerrain(blueprint, x, z, terrainBrushRadius, terrainBrushStrength, terrainBrushMode || 'raise');
       setBlueprint(next);
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not sculpt terrain.');
@@ -1019,6 +1021,10 @@ function OmniverseStudioApp() {
               transformMode={editorTransformMode}
               onTransformModeChange={setEditorTransformMode}
               terrainBrushMode={terrainBrushMode}
+              terrainBrushRadius={terrainBrushRadius}
+              terrainBrushStrength={terrainBrushStrength}
+              onTerrainBrushRadiusChange={setTerrainBrushRadius}
+              onTerrainBrushStrengthChange={setTerrainBrushStrength}
               onTerrainBrushModeChange={setTerrainBrushMode}
               onImport={() => glbInputRef.current?.click()}
               onClose={() => setEditorOpen(false)}
