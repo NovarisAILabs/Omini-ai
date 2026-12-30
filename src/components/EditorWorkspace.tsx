@@ -37,7 +37,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
   };
 
   return (
-    <section className="absolute inset-3 z-30 flex min-h-0 flex-col overflow-hidden rounded-xl border border-cyan-400/25 bg-[#0d121d]/[.98] shadow-2xl backdrop-blur-xl">
+    <section className="absolute right-3 top-3 bottom-3 z-30 flex w-[min(680px,58%)] min-h-0 flex-col overflow-hidden rounded-xl border border-cyan-400/25 bg-[#0d121d]/[.98] shadow-2xl backdrop-blur-xl">
       <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-semibold text-white">
           <Layers className="h-4 w-4 text-cyan-300" /> Full Editor
@@ -45,7 +45,7 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
         </div>
         <button type="button" onClick={onClose} aria-label="Close full editor" className="rounded-md border border-white/10 p-1.5 text-slate-300 hover:text-white"><X className="h-4 w-4" /></button>
       </header>
-      <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(180px,0.85fr)_minmax(250px,1.15fr)_minmax(180px,0.8fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(150px,0.85fr)_minmax(210px,1.15fr)_minmax(150px,0.8fr)]">
         <aside className="min-h-0 overflow-y-auto border-b border-white/10 p-3 md:border-b-0 md:border-r">
           <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400"><Box className="h-3.5 w-3.5" /> Scene hierarchy</div>
           <label className="mb-2 flex items-center gap-2 rounded-md border border-white/10 bg-[#171e2c] px-2 py-1.5 text-slate-400"><Search className="h-3 w-3" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find object or type" className="min-w-0 flex-1 bg-transparent text-xs text-white outline-none" /></label>
