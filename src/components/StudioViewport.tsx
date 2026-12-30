@@ -43,7 +43,8 @@ interface StudioViewportProps {
   onStatsUpdate: (stats: LiveStudioStats) => void;
   editorEnabled?: boolean;
   selectedEntityId?: string | null;
-  onEntityTransform?: (id: string, position: [number, number, number]) => void;
+  editorTransformMode?: 'translate' | 'rotate' | 'scale';
+  onEntityTransform?: (id: string, patch: import('../engine/editorModel').EditableEntityPatch) => void;
 }
 
 function createRoadTextures(maxAniso: number) {
@@ -314,6 +315,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   onStatsUpdate,
   editorEnabled = false,
   selectedEntityId = null,
+  editorTransformMode = 'translate',
   onEntityTransform,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -332,6 +334,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   const onStatsRef = useRef(onStatsUpdate);
   const editorEnabledRef = useRef(editorEnabled);
   const selectedEntityIdRef = useRef(selectedEntityId);
+  const editorTransformModeRef = useRef(editorTransformMode);
   const onEntityTransformRef = useRef(onEntityTransform);
 
   const handlesRef = useRef<{
@@ -348,6 +351,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   useEffect(() => { onStatsRef.current = onStatsUpdate; }, [onStatsUpdate]);
   useEffect(() => { editorEnabledRef.current = editorEnabled; handlesRef.current?.syncEditorSelection(); }, [editorEnabled]);
   useEffect(() => { selectedEntityIdRef.current = selectedEntityId; handlesRef.current?.syncEditorSelection(); }, [selectedEntityId]);
+  useEffect(() => { editorTransformModeRef.current = editorTransformMode; handlesRef.current?.syncEditorSelection(); }, [editorTransformMode]);
   useEffect(() => { onEntityTransformRef.current = onEntityTransform; }, [onEntityTransform]);
   useEffect(() => { playModeRef.current = playMode; handlesRef.current?.resetGameState(); }, [playMode]);
   useEffect(() => {
@@ -434,8 +438,21 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       if (!object || !id) return;
       const entity = blueprintRef.current.entities.find((item) => item.id === id);
       if (!entity || entity.type === 'player') return;
+      if (editorTransformModeRef.current === 'rotate') {
+        onEntityTransformRef.current?.(id, { rotation: [object.rotation.x, object.rotation.y, object.rotation.z] });
+        return;
+      }
+      if (editorTransformModeRef.current === 'scale') {
+        const nextScale: [number, number, number] = [
+          Math.max(0.05, entity.scale[0] * object.scale.x),
+          Math.max(0.05, entity.scale[1] * object.scale.y),
+          Math.max(0.05, entity.scale[2] * object.scale.z),
+        ];
+        onEntityTransformRef.current?.(id, { scale: nextScale });
+        return;
+      }
       const y = entity.type === 'building' ? object.position.y - entity.scale[1] * 0.5 : object.position.y;
-      onEntityTransformRef.current?.(id, [object.position.x, y, object.position.z]);
+      onEntityTransformRef.current?.(id, { position: [object.position.x, y, object.position.z] });
     });
     controls.target.set(0, 2.2, 2);
     controls.enableDamping = !isSoftwareGl;
@@ -896,6 +913,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       const target = entityObjects.get(selectedEntityIdRef.current);
       if (!target) { transformControls.detach(); transformControls.enabled = false; return; }
       transformControls.enabled = true;
+      transformControls.setMode(editorTransformModeRef.current);
       transformControls.attach(target);
     };
 
