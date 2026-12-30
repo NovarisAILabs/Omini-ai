@@ -47,7 +47,6 @@ interface StudioViewportProps {
   terrainBrushMode?: import('../engine/editorModel').TerrainBrushMode | null;
   onTerrainSculpt?: (x: number, z: number) => void;
   onTerrainStrokeStart?: () => void;
-  onTerrainStrokeEnd?: () => void;
   onEntityTransform?: (id: string, patch: import('../engine/editorModel').EditableEntityPatch) => void;
 }
 
@@ -322,6 +321,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   editorTransformMode = 'translate',
   terrainBrushMode = null,
   onTerrainSculpt,
+  onTerrainStrokeStart,
   onEntityTransform,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -344,7 +344,6 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   const terrainBrushModeRef = useRef(terrainBrushMode);
   const onTerrainSculptRef = useRef(onTerrainSculpt);
   const onTerrainStrokeStartRef = useRef(onTerrainStrokeStart);
-  const onTerrainStrokeEndRef = useRef(onTerrainStrokeEnd);
   const onEntityTransformRef = useRef(onEntityTransform);
 
   const handlesRef = useRef<{
@@ -365,7 +364,6 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   useEffect(() => { terrainBrushModeRef.current = terrainBrushMode; handlesRef.current?.syncEditorSelection(); }, [terrainBrushMode]);
   useEffect(() => { onTerrainSculptRef.current = onTerrainSculpt; }, [onTerrainSculpt]);
   useEffect(() => { onTerrainStrokeStartRef.current = onTerrainStrokeStart; }, [onTerrainStrokeStart]);
-  useEffect(() => { onTerrainStrokeEndRef.current = onTerrainStrokeEnd; }, [onTerrainStrokeEnd]);
   useEffect(() => { onEntityTransformRef.current = onEntityTransform; }, [onEntityTransform]);
   useEffect(() => { playModeRef.current = playMode; handlesRef.current?.resetGameState(); }, [playMode]);
   useEffect(() => {
@@ -1041,7 +1039,6 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       if (!terrainPainting) return;
       terrainPainting = false;
       controls.enabled = true;
-      onTerrainStrokeEndRef.current?.();
     };
     const onPointerDown = (e: PointerEvent) => {
       downPos = { x: e.clientX, y: e.clientY };
