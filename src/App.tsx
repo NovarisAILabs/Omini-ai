@@ -979,6 +979,9 @@ function OmniverseStudioApp() {
             importedGlbs={importedGlbs}
             resetSignal={resetSignal}
             onStatsUpdate={setStats}
+            editorEnabled={editorOpen}
+            selectedEntityId={selectedEntityId}
+            onEntityTransform={(id, position) => handleEditorPatch(id, { position })}
           />
           )}
 
