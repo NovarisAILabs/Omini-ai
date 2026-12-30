@@ -17,6 +17,10 @@ interface EditorWorkspaceProps {
   transformMode: EditorTransformMode;
   onTransformModeChange: (mode: EditorTransformMode) => void;
   terrainBrushMode: TerrainBrushMode | null;
+  terrainBrushRadius: number;
+  terrainBrushStrength: number;
+  onTerrainBrushRadiusChange: (value: number) => void;
+  onTerrainBrushStrengthChange: (value: number) => void;
   onTerrainBrushModeChange: (mode: TerrainBrushMode | null) => void;
   onImport: () => void;
   onClose: () => void;
@@ -25,7 +29,7 @@ interface EditorWorkspaceProps {
 const axisLabels = ['X', 'Y', 'Z'] as const;
 
 export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
-  blueprint, importedGlbs, selectedEntityId, onSelect, onPatch, onDelete, onDuplicate, transformMode, onTransformModeChange, terrainBrushMode, onTerrainBrushModeChange, onImport, onClose,
+  blueprint, importedGlbs, selectedEntityId, onSelect, onPatch, onDelete, onDuplicate, transformMode, onTransformModeChange, terrainBrushMode, terrainBrushRadius, terrainBrushStrength, onTerrainBrushRadiusChange, onTerrainBrushStrengthChange, onTerrainBrushModeChange, onImport, onClose,
 }) => {
   const [query, setQuery] = useState('');
   const selected = blueprint.entities.find((entity) => entity.id === selectedEntityId) ?? null;
@@ -78,7 +82,13 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
             <div className="grid grid-cols-4 gap-1">
               {([{ id: null, label: 'Off' }, { id: 'raise', label: 'Raise' }, { id: 'lower', label: 'Lower' }, { id: 'smooth', label: 'Smooth' }] as const).map((mode) => <button key={mode.label} type="button" aria-pressed={terrainBrushMode === mode.id} onClick={() => onTerrainBrushModeChange(mode.id)} className={`rounded-md px-1 py-2 text-[10px] font-semibold ${terrainBrushMode === mode.id ? 'bg-emerald-400/20 text-emerald-100 ring-1 ring-emerald-300/30' : 'bg-white/5 text-slate-400 hover:text-white'}`}>{mode.label}</button>)}
             </div>
-            <p className="mt-2 text-[10px] text-slate-400">Choose a brush, then drag across the 3D ground. Changes are saved in the project terrain data.</p>
+            <label className="mt-3 block text-[10px] text-slate-400">Brush radius <span className="float-right font-mono text-slate-200">{terrainBrushRadius.toFixed(0)} m</span>
+              <input aria-label="Terrain brush radius" type="range" min="6" max="48" step="2" value={terrainBrushRadius} onChange={(event) => onTerrainBrushRadiusChange(Number(event.target.value))} className="mt-1 w-full accent-emerald-400" />
+            </label>
+            <label className="mt-2 block text-[10px] text-slate-400">Brush strength <span className="float-right font-mono text-slate-200">{terrainBrushStrength.toFixed(2)}</span>
+              <input aria-label="Terrain brush strength" type="range" min="0.1" max="2" step="0.05" value={terrainBrushStrength} onChange={(event) => onTerrainBrushStrengthChange(Number(event.target.value))} className="mt-1 w-full accent-emerald-400" />
+            </label>
+            <p className="mt-2 text-[10px] text-slate-400">Choose a brush, then drag across the 3D ground. Each drag is one undo step.</p>
           </div>
           {selected ? (
             <div className="space-y-4">
