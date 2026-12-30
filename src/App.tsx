@@ -62,6 +62,7 @@ import { BrainBuilderPanel } from './components/BrainBuilderPanel';
 import { EditorWorkspace } from './components/EditorWorkspace';
 import {
   EMPTY_EDITOR_HISTORY,
+  duplicateGameEntity,
   patchGameEntity,
   pushEditorHistory,
   redoEditorHistory,
@@ -464,6 +465,19 @@ function OmniverseStudioApp() {
       setBlueprint(next);
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not update this scene object.');
+    }
+  };
+
+  const handleEditorDuplicate = (id: string) => {
+    try {
+      const nextId = `copy-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      const next = duplicateGameEntity(blueprint, id, nextId);
+      setEditorHistory((history) => pushEditorHistory(history, blueprint));
+      setBlueprint(next);
+      setSelectedEntityId(nextId);
+      showToast('Duplicated scene object.');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not duplicate this scene object.');
     }
   };
 
@@ -976,6 +990,7 @@ function OmniverseStudioApp() {
               onSelect={setSelectedEntityId}
               onPatch={handleEditorPatch}
               onDelete={handleEditorDelete}
+              onDuplicate={handleEditorDuplicate}
               onImport={() => glbInputRef.current?.click()}
               onClose={() => setEditorOpen(false)}
             />
