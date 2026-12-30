@@ -8,6 +8,8 @@ import {
   removeGameEntity,
   sculptTerrain,
   TERRAIN_VERTEX_COUNT,
+  sculptTerrain,
+  TERRAIN_VERTEX_COUNT,
   pushEditorHistory,
   redoEditorHistory,
   undoEditorHistory,
@@ -72,4 +74,28 @@ test('terrain brush creates bounded persistent height data and raises a local ar
 test('terrain brush rejects unsafe settings and malformed terrain arrays', () => {
   assert.throws(() => sculptTerrain(original, 0, 0, 200, 1, 'raise'));
   assert.throws(() => sculptTerrain({ ...original, terrain: { segments: 32, heights: [1] } }, 0, 0));
+});
+
+
+test('terrain sculpting creates bounded editable height data without mutating the source', () => {
+  const raised = sculptTerrain(original, 0, -20, 18, 1.2, 'raise');
+  assert.equal(raised.terrain?.heights.length, TERRAIN_VERTEX_COUNT);
+  assert.ok(raised.terrain!.heights.some((height) => height > 0));
+  assert.equal(original.terrain, undefined);
+  assert.ok(raised.terrain!.heights.every((height) => height >= -8 && height <= 12));
+});
+
+test('terrain sculpting rejects unsafe brush values and malformed height arrays', () => {
+  assert.throws(() => sculptTerrain(original, 0, 0, 0, 1, 'raise'));
+  assert.throws(() => sculptTerrain(original, Number.NaN, 0, 18, 1, 'raise'));
+  const malformed = { ...original, terrain: { segments: 32 as const, heights: [0, 1, 2] } };
+  assert.throws(() => sculptTerrain(malformed, 0, 0, 18, 1, 'raise'));
+});
+
+test('terrain smoothing preserves the height range and returns an independent snapshot', () => {
+  const raised = sculptTerrain(original, 0, -20, 24, 2, 'raise');
+  const smoothed = sculptTerrain(raised, 0, -20, 24, 1, 'smooth');
+  assert.equal(smoothed.terrain?.heights.length, TERRAIN_VERTEX_COUNT);
+  assert.notEqual(smoothed.terrain?.heights, raised.terrain?.heights);
+  assert.ok(smoothed.terrain!.heights.every((height) => height >= -8 && height <= 12));
 });
