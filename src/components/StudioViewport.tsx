@@ -920,7 +920,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     };
 
     const syncEditorSelection = () => {
-      if (!editorEnabledRef.current || playModeRef.current || !selectedEntityIdRef.current) {
+      if (!editorEnabledRef.current || playModeRef.current || terrainBrushModeRef.current || !selectedEntityIdRef.current) {
         transformControls.detach();
         transformControls.enabled = false;
         return;
