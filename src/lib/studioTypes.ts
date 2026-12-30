@@ -12,6 +12,7 @@ export interface GameEntity {
   position: [number, number, number];
   scale: [number, number, number];
   rotationY?: number;
+  rotation?: [number, number, number];
   hover?: boolean;
   label?: string;
   glbUrl?: string;
