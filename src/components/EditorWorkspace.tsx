@@ -1,0 +1,107 @@
+import React, { useMemo, useState } from 'react';
+import { Box, Copy, FolderOpen, Layers, Search, Trash2, X } from 'lucide-react';
+import type { GameEntity, GameBlueprint } from '../lib/studioTypes';
+import type { ImportedGlbAsset } from '../lib/types';
+import type { EditableEntityPatch } from '../engine/editorModel';
+
+interface EditorWorkspaceProps {
+  blueprint: GameBlueprint;
+  importedGlbs: ImportedGlbAsset[];
+  selectedEntityId: string | null;
+  onSelect: (id: string) => void;
+  onPatch: (id: string, patch: EditableEntityPatch) => void;
+  onDelete: (id: string) => void;
+  onDuplicate: (id: string) => void;
+  onImport: () => void;
+  onClose: () => void;
+}
+
+const axisLabels = ['X', 'Y', 'Z'] as const;
+
+export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
+  blueprint, importedGlbs, selectedEntityId, onSelect, onPatch, onDelete, onDuplicate, onImport, onClose,
+}) => {
+  const [query, setQuery] = useState('');
+  const selected = blueprint.entities.find((entity) => entity.id === selectedEntityId) ?? null;
+  const filteredEntities = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return needle ? blueprint.entities.filter((entity) => entity.name.toLowerCase().includes(needle) || entity.type.toLowerCase().includes(needle)) : blueprint.entities;
+  }, [blueprint.entities, query]);
+  const updateVector = (entity: GameEntity, field: 'position' | 'scale', axis: number, value: string) => {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) return;
+    const next = [...entity[field]] as [number, number, number];
+    next[axis] = parsed;
+    onPatch(entity.id, { [field]: next });
+  };
+
+  return (
+    <section className="absolute inset-3 z-30 flex min-h-0 flex-col overflow-hidden rounded-xl border border-cyan-400/25 bg-[#0d121d]/[.98] shadow-2xl backdrop-blur-xl">
+      <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
+        <div className="flex items-center gap-2 text-sm font-semibold text-white">
+          <Layers className="h-4 w-4 text-cyan-300" /> Full Editor
+          <span className="text-[11px] font-normal text-slate-400">{blueprint.entities.length} scene objects</span>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close full editor" className="rounded-md border border-white/10 p-1.5 text-slate-300 hover:text-white"><X className="h-4 w-4" /></button>
+      </header>
+      <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(180px,0.85fr)_minmax(250px,1.15fr)_minmax(180px,0.8fr)]">
+        <aside className="min-h-0 overflow-y-auto border-b border-white/10 p-3 md:border-b-0 md:border-r">
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400"><Box className="h-3.5 w-3.5" /> Scene hierarchy</div>
+          <label className="mb-2 flex items-center gap-2 rounded-md border border-white/10 bg-[#171e2c] px-2 py-1.5 text-slate-400"><Search className="h-3 w-3" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find object or type" className="min-w-0 flex-1 bg-transparent text-xs text-white outline-none" /></label>
+          <div className="space-y-1">
+            {filteredEntities.map((entity) => (
+              <button key={entity.id} type="button" onClick={() => onSelect(entity.id)} className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs ${selectedEntityId === entity.id ? 'bg-cyan-500/15 text-cyan-100 ring-1 ring-cyan-400/30' : 'text-slate-300 hover:bg-white/5'}`}>
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: entity.emissive || entity.color }} />
+                <span className="min-w-0 flex-1 truncate">{entity.name}</span>
+                <span className="text-[9px] uppercase text-slate-500">{entity.type}</span>
+              </button>
+            ))}
+            {filteredEntities.length === 0 && <p className="px-2 py-4 text-xs text-slate-500">No matching scene objects.</p>}
+          </div>
+        </aside>
+        <main className="min-h-0 overflow-y-auto border-b border-white/10 p-4 md:border-b-0 md:border-r">
+          <div className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Inspector</div>
+          {selected ? (
+            <div className="space-y-4">
+              <label className="block space-y-1 text-xs text-slate-300">Object name
+                <input value={selected.name} maxLength={120} onChange={(event) => onPatch(selected.id, { name: event.target.value })} className="w-full rounded-md border border-white/10 bg-[#171e2c] px-3 py-2 text-sm text-white outline-none focus:border-cyan-400/60" />
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="space-y-1 text-xs text-slate-300">Base color<input type="color" value={selected.color} onChange={(event) => onPatch(selected.id, { color: event.target.value })} className="h-9 w-full rounded-md border border-white/10 bg-[#171e2c] p-1" /></label>
+                <label className="space-y-1 text-xs text-slate-300">Emissive<input type="color" value={selected.emissive || '#000000'} onChange={(event) => onPatch(selected.id, { emissive: event.target.value })} className="h-9 w-full rounded-md border border-white/10 bg-[#171e2c] p-1" /></label>
+              </div>
+              {(['position', 'scale'] as const).map((field) => (
+                <div key={field}>
+                  <div className="mb-2 text-xs font-semibold capitalize text-slate-200">{field}</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {axisLabels.map((axis, index) => (
+                      <label key={axis} className="space-y-1 text-[10px] text-slate-400">{axis}
+                        <input type="number" step="0.1" value={selected[field][index]} onChange={(event) => updateVector(selected, field, index, event.target.value)} className="w-full rounded-md border border-white/10 bg-[#171e2c] px-2 py-2 text-xs text-white outline-none focus:border-cyan-400/60" />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <label className="block space-y-1 text-xs text-slate-300">Y rotation (degrees)
+                <input type="number" step="1" value={((selected.rotationY || 0) * 180) / Math.PI} onChange={(event) => onPatch(selected.id, { rotationY: (Number(event.target.value) * Math.PI) / 180 })} className="w-full rounded-md border border-white/10 bg-[#171e2c] px-3 py-2 text-sm text-white outline-none focus:border-cyan-400/60" />
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={selected.type === 'player'} onClick={() => onDuplicate(selected.id)} className="inline-flex items-center gap-2 rounded-md border border-cyan-400/25 px-3 py-2 text-xs text-cyan-100 hover:bg-cyan-500/10 disabled:opacity-40"><Copy className="h-3.5 w-3.5" /> Duplicate</button>
+                <button type="button" disabled={selected.type === 'player'} onClick={() => onDelete(selected.id)} className="inline-flex items-center gap-2 rounded-md border border-rose-400/25 px-3 py-2 text-xs text-rose-200 hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-40"><Trash2 className="h-3.5 w-3.5" /> Delete</button>
+              </div>
+              <p className="text-[10px] text-slate-500">Changes update the live scene blueprint. Duplicate creates an offset copy. Player spawn is protected.</p>
+            </div>
+          ) : <p className="rounded-lg border border-dashed border-white/10 p-4 text-xs text-slate-500">Select an object in the hierarchy to inspect and edit it.</p>}
+        </main>
+        <aside className="min-h-0 overflow-y-auto p-3">
+          <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400"><FolderOpen className="h-3.5 w-3.5" /> Asset browser</div>
+          <button type="button" onClick={onImport} className="mb-3 w-full rounded-md border border-cyan-400/25 bg-cyan-500/10 px-3 py-2 text-xs font-medium text-cyan-100 hover:bg-cyan-500/15">Import GLB / glTF</button>
+          <div className="space-y-2">
+            {importedGlbs.map((asset) => <div key={asset.id} className="rounded-md border border-white/8 bg-white/[.03] px-2.5 py-2"><div className="truncate text-xs text-slate-200">{asset.name}</div><div className="text-[10px] text-slate-500">Imported 3D asset</div></div>)}
+            {importedGlbs.length === 0 && <p className="text-xs text-slate-500">No imported models yet. Add a GLB or glTF file to populate this project browser.</p>}
+          </div>
+        </aside>
+      </div>
+    </section>
+  );
+};
