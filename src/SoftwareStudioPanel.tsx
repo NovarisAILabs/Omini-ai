@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { planUnrealStudioCommand, type UnrealStudioPlan } from "./brain/unrealStudioPlanner";
+import type { UnrealStudioPlan } from "./brain/unrealStudioPlanner";
 import { Box, CheckCircle2, ChevronDown, ChevronUp, CircleAlert, Loader2, PlugZap, RefreshCw, X } from "lucide-react";
 
 const BRIDGE_URL = "http://127.0.0.1:43127";
@@ -42,6 +42,7 @@ export function SoftwareStudioPanel({ onClose }: Props) {
   const [unrealPrompt, setUnrealPrompt] = useState("Inspect the current scene");
   const [unrealPlan, setUnrealPlan] = useState<UnrealStudioPlan | null>(null);
   const [unrealExecution, setUnrealExecution] = useState<Record<string, unknown> | null>(null);
+  const [plannerProvider, setPlannerProvider] = useState<string | null>(null);
 
   const request = async (path: string, method: "GET" | "POST" = "GET", body?: unknown) => {
     if (!token.trim()) throw new Error("Enter the local bridge token first.");
@@ -105,8 +106,10 @@ export function SoftwareStudioPanel({ onClose }: Props) {
   const loading = (id: string) => busy === id;
 
   const planUnrealCommand = () => run("unreal-plan", async () => {
-    const plan = planUnrealStudioCommand(unrealPrompt);
-    setUnrealPlan(plan);
+    const response = await request("/api/unreal/plan", "POST", { prompt: unrealPrompt }) as BlenderResult & UnrealResult & { plan?: UnrealStudioPlan; provider?: string };
+    if (!response.plan) throw new Error(response.error || "Omini Brain did not return a valid plan.");
+    setUnrealPlan(response.plan);
+    setPlannerProvider(response.provider || "configured AI");
     setUnrealExecution(null);
   });
 
@@ -166,10 +169,10 @@ export function SoftwareStudioPanel({ onClose }: Props) {
           
           <section className="rounded-xl border border-cyan-400/20 bg-[#121c2a] p-4">
             <div className="text-sm font-semibold text-white">Omini Brain · Unreal command planner</div>
-            <p className="mt-1 text-xs leading-relaxed text-slate-400">Translate a short instruction into a bounded scene operation. The exact action is previewed before it reaches Unreal.</p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-400">Omini Brain interprets your instruction with the configured AI provider, then previews one bounded scene operation before it reaches Unreal.</p>
             <textarea
               value={unrealPrompt}
-              onChange={(event) => { setUnrealPrompt(event.target.value); setUnrealPlan(null); setUnrealExecution(null); }}
+              onChange={(event) => { setUnrealPrompt(event.target.value); setUnrealPlan(null); setPlannerProvider(null); setUnrealExecution(null); }}
               rows={2}
               maxLength={240}
               placeholder="Inspect the scene, create a point light, or move Actor_Main to 100, 200, 300"
@@ -179,7 +182,7 @@ export function SoftwareStudioPanel({ onClose }: Props) {
               {loading("unreal-plan") ? "Planning…" : "Plan command"}
             </button>
             {unrealPlan && <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">{unrealPlan.operation}</div>
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">{unrealPlan.operation} · planned by {plannerProvider || "Omini Brain"}</div>
               <p className="mt-1 text-xs text-slate-200">{unrealPlan.summary}</p>
               <pre className="mt-2 max-h-28 overflow-auto whitespace-pre-wrap break-words rounded bg-black/25 p-2 text-[10px] text-slate-400">{JSON.stringify(unrealPlan.arguments, null, 2)}</pre>
               <button type="button" onClick={executeUnrealCommand} disabled={Boolean(busy) || !unreal?.connected} className="mt-3 w-full rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/20 disabled:opacity-40">
