@@ -29,7 +29,7 @@ type BlenderResult = {
   error?: string;
 };
 
-type SceneActorSummary = { name: string; className?: string; location?: number[]; componentNames: string[] };
+type SceneActorSummary = { name: string; className?: string; location?: number[]; parentName?: string; attachedActorNames: string[]; componentNames: string[]; components: Array<{ name: string; className?: string; relativeLocation?: number[] }> };
 
 type Props = { onClose: () => void };
 
@@ -198,7 +198,11 @@ export function SoftwareStudioPanel({ onClose }: Props) {
                 {sceneInventory.map((actor) => <div key={actor.name} className="rounded-md bg-black/20 p-2">
                   <div className="break-all text-[11px] font-semibold text-slate-200">{actor.name}</div>
                   {actor.className && <div className="mt-0.5 break-all text-[10px] text-slate-400">{actor.className}</div>}
-                  {actor.location && <div className="mt-0.5 text-[10px] tabular-nums text-slate-400">Location: {actor.location.join(", ")}</div>}
+                  {actor.location && <div className="mt-0.5 text-[10px] tabular-nums text-slate-400">World location: {actor.location.join(", ")}</div>}
+                  {actor.parentName && <div className="mt-0.5 break-all text-[10px] text-violet-300">Attached to: {actor.parentName}</div>}
+                  {actor.attachedActorNames.length > 0 && <div className="mt-0.5 break-words text-[10px] text-violet-200/80">Children: {actor.attachedActorNames.join(", ")}</div>}
+                  {actor.components.length > 0 && <div className="mt-1 space-y-1 border-l border-white/10 pl-2">{actor.components.map((component) => <div key={component.name} className="text-[10px] text-slate-500"><span className="text-slate-300">{component.name}</span>{component.className ? ` · ${component.className}` : ""}{component.relativeLocation ? ` · relative ${component.relativeLocation.join(", ")}` : ""}</div>)}</div>}
+                  {actor.components.length === 0 && actor.componentNames.length > 0 && <div className="mt-0.5 break-words text-[10px] text-slate-500">Components: {actor.componentNames.join(", ")}</div>}
                   {actor.componentNames.length > 0 && <div className="mt-0.5 break-words text-[10px] text-slate-500">Components: {actor.componentNames.join(", ")}</div>}
                 </div>)}
               </div> : <p className="mt-2 text-[10px] text-slate-500">The current MCP inspection response did not expose actor records in a recognized structured format. The raw snapshot remains available below.</p>}
