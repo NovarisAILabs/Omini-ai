@@ -46,10 +46,6 @@ function safeEqual(left: string, right: string): boolean {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-function isLoopbackAddress(address = ""): boolean {
-  return address === "::1" || address === "127.0.0.1" || address === "::ffff:127.0.0.1";
-}
-
 function createBridgeApp() {
   const app = express();
   app.disable("x-powered-by");
