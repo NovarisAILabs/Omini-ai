@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decodeMcpResponse, discoverUnrealMcp, validateMcpArguments, isSafeUnrealToolForOperation, readDescribedTools, mapOperationArguments } from "./unrealMcpClient.ts";
+import { decodeMcpResponse, discoverUnrealMcp, executeApprovedUnrealOperation, validateMcpArguments, isSafeUnrealToolForOperation, readDescribedTools, mapOperationArguments } from "./unrealMcpClient.ts";
 import { isLoopbackStudioEndpoint } from "../brain/softwareStudioAdapters.ts";
 
 test("MCP JSON responses decode without changing the result", () => {
@@ -80,4 +80,40 @@ test("Tool Search maps the fixed Omini point-light operation to a compatible Unr
 test("Tool Search refuses unsupported required fields rather than guessing", () => {
   const schema = { type: "object", properties: { actor_class: { type: "string" }, name: { type: "string" }, location: { type: "array", items: { type: "number" } }, rotation: { type: "array", items: { type: "number" } } }, required: ["actor_class", "name", "location", "rotation"] };
   assert.throws(() => mapOperationArguments("scene.create", { actorClass: "/Script/Engine.PointLight", name: "Omini_PointLight", location: [0, 0, 200] }, schema), /rotation is required/i);
+});
+test("Unreal Tool Search discovers a safe tool and invokes it through call_tool", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalOverride = process.env.OMINI_UNREAL_CREATE_TOOL;
+  delete process.env.OMINI_UNREAL_CREATE_TOOL;
+  const requests: Array<{ method: string; params?: Record<string, unknown> }> = [];
+  globalThis.fetch = async (_input, init) => {
+    const body = JSON.parse(String(init?.body || "{}")) as { method: string; params?: Record<string, unknown> };
+    requests.push(body);
+    const json = (result: Record<string, unknown>, id = 1) => new Response(JSON.stringify({ jsonrpc: "2.0", id, result }), { status: 200, headers: { "Content-Type": "application/json" } });
+    if (body.method === "initialize") return json({ protocolVersion: "2025-03-26", serverInfo: { name: "unreal-mcp" } });
+    if (body.method === "notifications/initialized") return new Response(null, { status: 202 });
+    if (body.method === "tools/list") return json({ tools: [{ name: "list_toolsets" }, { name: "describe_toolsets" }, { name: "describe_tools" }, { name: "call_tool" }] });
+    const params = body.params || {};
+    if (params.name === "list_toolsets") return json({ content: [{ type: "text", text: JSON.stringify({ toolsets: [{ name: "EditorToolset.ActorToolset", description: "Actor creation and transforms" }] }) }] });
+    if (params.name === "describe_toolsets") return json({ content: [{ type: "text", text: JSON.stringify({ toolsets: [{ name: "EditorToolset.ActorToolset", tools: [{ name: "SpawnActor", description: "Spawn an actor in the current level.", input_schema: { type: "object", properties: { actor_class: { type: "string" }, name: { type: "string" }, location: { type: "array", items: { type: "number" } } }, required: ["actor_class", "name", "location"] } }] }] }) }] });
+    if (params.name === "call_tool") return json({ content: [{ type: "text", text: "Point light created." }] });
+    throw new Error("Unexpected mocked MCP request: " + body.method);
+  };
+  try {
+    const result = await executeApprovedUnrealOperation("scene.create", {
+      actorClass: "/Script/Engine.PointLight", name: "Omini_PointLight", location: [0, 0, 200]
+    }, true);
+    assert.equal(Array.isArray(result.content), true);
+    const invoked = requests.find(item => item.params?.name === "call_tool");
+    assert.ok(invoked);
+    assert.deepEqual(invoked.params?.arguments, {
+      toolset_name: "EditorToolset.ActorToolset",
+      tool_name: "SpawnActor",
+      arguments: { actor_class: "/Script/Engine.PointLight", name: "Omini_PointLight", location: [0, 0, 200] }
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalOverride === undefined) delete process.env.OMINI_UNREAL_CREATE_TOOL;
+    else process.env.OMINI_UNREAL_CREATE_TOOL = originalOverride;
+  }
 });
