@@ -15,6 +15,7 @@ import { validateGeneratedProject, normalizeGeneratedFiles } from './src/brain/p
 import { listAssetProviders } from './src/engine/assetProviders';
 import { createStudioProductionPlan, enhanceStudioProductionPlan } from './src/brain/studioProductionPlanner';
 import { findPolyHavenModelDownload, isTrustedPolyHavenDownload, normalizePolyHavenModel } from './src/engine/assetImport';
+import { buildProductionRuntimeBundle } from './src/engine/productionRuntime';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1984,7 +1985,7 @@ app.post('/api/studio/production-plan', async (req, res) => {
     res.setHeader('X-AI-Provider', 'local-planner');
   }
 
-  res.json(plan);
+  res.json({ ...plan, runtime: buildProductionRuntimeBundle(plan) });
 });
 
 // ---------- Vite Dev Middleware / Static Production Serving ----------
