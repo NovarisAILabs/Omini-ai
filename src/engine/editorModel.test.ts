@@ -8,8 +8,6 @@ import {
   removeGameEntity,
   sculptTerrain,
   TERRAIN_VERTEX_COUNT,
-  sculptTerrain,
-  TERRAIN_VERTEX_COUNT,
   pushEditorHistory,
   redoEditorHistory,
   undoEditorHistory,
