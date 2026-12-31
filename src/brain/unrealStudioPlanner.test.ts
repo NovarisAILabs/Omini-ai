@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { planUnrealStudioCommand, validateUnrealStudioPlan } from "./unrealStudioPlanner.ts";
+import { normalizeAiUnrealDecision, planUnrealStudioCommand, validateUnrealStudioPlan } from "./unrealStudioPlanner.ts";
 
 test("planner produces a read-only scene inspection", () => {
   const plan = planUnrealStudioCommand("Inspect the current scene");
@@ -27,4 +27,30 @@ test("planner parses bounded actor transforms", () => {
 test("planner rejects unsupported or ambiguous commands", () => {
   assert.throws(() => planUnrealStudioCommand("delete everything"), /currently plan/i);
   assert.equal(validateUnrealStudioPlan({ operation: "scene.create", summary: "x", arguments: {}, requiresApproval: false }), false);
+});
+
+
+test("AI inspection decisions normalize to a read-only Omini operation", () => {
+  const plan = normalizeAiUnrealDecision({ operation: "scene.inspect", actorName: null, location: null, clarification: null });
+  assert.equal(plan.operation, "scene.inspect");
+  assert.equal(plan.requiresApproval, false);
+  assert.deepEqual(plan.arguments, {});
+});
+
+test("AI creation decisions cannot choose arbitrary classes or locations", () => {
+  const plan = normalizeAiUnrealDecision({ operation: "scene.create", actorName: "InjectedActor", location: [999, 999, 999], clarification: null });
+  assert.deepEqual(plan.arguments, { actorClass: "/Script/Engine.PointLight", name: "Omini_PointLight", location: [0, 0, 200] });
+  assert.equal(plan.requiresApproval, true);
+});
+
+test("AI transform decisions require one named actor and bounded XYZ coordinates", () => {
+  const plan = normalizeAiUnrealDecision({ operation: "scene.transform", actorName: "Actor_Main", location: [10, 20, 30], clarification: null });
+  assert.deepEqual(plan.arguments, { actorName: "Actor_Main", location: [10, 20, 30] });
+  assert.throws(() => normalizeAiUnrealDecision({ operation: "scene.transform", actorName: "Actor_Main", location: [10001, 0, 0] }), /bounded finite coordinates/i);
+  assert.throws(() => normalizeAiUnrealDecision({ operation: "scene.transform", actorName: "", location: [0, 0, 0] }), /actor name/i);
+});
+
+test("AI unsupported decisions fail closed", () => {
+  assert.throws(() => normalizeAiUnrealDecision({ operation: "unsupported", clarification: "That action is not supported." }), /not supported/i);
+  assert.throws(() => normalizeAiUnrealDecision({ operation: "scene.delete" }), /unsupported Unreal operation/i);
 });
