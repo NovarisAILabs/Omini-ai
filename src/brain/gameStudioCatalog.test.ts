@@ -13,6 +13,7 @@ test("team selection filters engine-specific roles and bounds output", () => {
   assert.ok(team.length <= 6);
   assert.ok(team.some((role) => role.id === "godot-specialist"));
   assert.ok(team.every((role) => role.engine === "any" || role.engine === "godot"));
+  assert.ok(GAME_STUDIO_ROLES.some((role) => role.id === "blender-specialist" && role.parent === "technical-artist"));
   assert.equal(selectGameStudioTeam("general game", "any", 0).length, 1);
 });
 
