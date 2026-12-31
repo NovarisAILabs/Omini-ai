@@ -7,7 +7,7 @@ type JsonRpcResponse = {
   result?: Record<string, unknown>;
   error?: { code?: number; message?: string; data?: unknown };
 };
-type McpTool = { name: string; description?: string; inputSchema?: Record<string, unknown> };
+type McpTool = { name: string; description?: string; inputSchema?: Record<string, unknown>; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } };
 
 export function decodeMcpResponse(raw: string, contentType: string): JsonRpcResponse {
   if (contentType.includes("text/event-stream")) {
@@ -117,6 +117,15 @@ export async function discoverUnrealMcp(endpoint = process.env.OMINI_UNREAL_MCP_
   };
 }
 
+export function isSafeUnrealToolForOperation(operation: UnrealStudioOperation, tool: McpTool): boolean {
+  const description = `${tool.name} ${tool.description || ""}`.toLowerCase();
+  if (/\\b(console|python|shell|terminal|exec|script|file|delete|remove|save|command|process|system|exit|restart|blueprint|material|animation|render|import|export|asset)\\b/.test(description)) return false;
+  if (operation !== "scene.inspect" && (tool.annotations?.readOnlyHint === true || tool.annotations?.destructiveHint === true)) return false;
+  if (operation === "scene.inspect") return /\\b(inspect|list|get|selected|query|describe)\\b/.test(description) && /\\b(actor|level|scene|object)\\b/.test(description);
+  if (operation === "scene.create") return /\\b(spawn|create|add)\\b/.test(description) && /\\b(actor)\\b/.test(description);
+  return /\\b(transform|location|move)\\b/.test(description) && /\\b(actor)\\b/.test(description);
+}
+
 const TOOL_ENV: Record<UnrealStudioOperation, string> = {
   "scene.inspect": "OMINI_UNREAL_INSPECT_TOOL",
   "scene.create": "OMINI_UNREAL_CREATE_TOOL",
@@ -147,6 +156,10 @@ export async function executeApprovedUnrealOperation(
   }
   const tool = session.tools.find(item => item.name === toolName);
   if (!tool) throw new Error(`Configured Unreal tool "${toolName}" was not present in the current editor's tools/list response.`);
+  if (!isSafeUnrealToolForOperation(operation, tool)) throw new Error("The configured Unreal tool does not match Omini's safe operation policy.");
+  if (tool.inputSchema.type !== "object" || !tool.inputSchema.properties || typeof tool.inputSchema.properties !== "object") {
+    throw new Error("The configured Unreal tool must publish a concrete object input schema.");
+  }
   validateMcpArguments(args, tool.inputSchema);
   const response = await session.post("tools/call", { name: toolName, arguments: args });
   if (!response.result) throw new Error("Unreal MCP returned no tool result.");
