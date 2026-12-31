@@ -24,6 +24,7 @@ import { prepareRaycastAcceleration } from '../engine/threeBvh';
 import { RuntimeAdapterRegistry } from '../engine/runtimeRegistry';
 import { createThreeRuntimeAdapter } from '../engine/threeRuntimeAdapter';
 import { getRenderBudget } from '../engine/renderOptimization';
+import { evaluateBlueprintAnimations } from '../engine/animationTimeline';
 import { compactStaticMeshes } from '../engine/threeSceneOptimization';
 import { getPreviewQualityProfile } from '../engine/previewProject';
 import type { RuntimeSession, OminiProjectManifest } from '../engine/runtimeContracts';
@@ -48,6 +49,7 @@ interface StudioViewportProps {
   onTerrainSculpt?: (x: number, z: number) => void;
   onTerrainStrokeStart?: () => void;
   onEntityTransform?: (id: string, patch: import('../engine/editorModel').EditableEntityPatch) => void;
+  animationTime?: number;
 }
 
 function createRoadTextures(maxAniso: number) {
@@ -323,6 +325,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   onTerrainSculpt,
   onTerrainStrokeStart,
   onEntityTransform,
+  animationTime = 0,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
@@ -345,6 +348,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   const onTerrainSculptRef = useRef(onTerrainSculpt);
   const onTerrainStrokeStartRef = useRef(onTerrainStrokeStart);
   const onEntityTransformRef = useRef(onEntityTransform);
+  const animationTimeRef = useRef(animationTime);
 
   const handlesRef = useRef<{
     rebuildScene: (bp: GameBlueprint) => void;
@@ -355,6 +359,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     resetView: () => void;
     resetGameState: () => void;
     syncEditorSelection: () => void;
+    applyAnimationTime: (time: number) => void;
   } | null>(null);
 
   useEffect(() => { onStatsRef.current = onStatsUpdate; }, [onStatsUpdate]);
@@ -365,6 +370,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   useEffect(() => { onTerrainSculptRef.current = onTerrainSculpt; }, [onTerrainSculpt]);
   useEffect(() => { onTerrainStrokeStartRef.current = onTerrainStrokeStart; }, [onTerrainStrokeStart]);
   useEffect(() => { onEntityTransformRef.current = onEntityTransform; }, [onEntityTransform]);
+  useEffect(() => { animationTimeRef.current = animationTime; handlesRef.current?.applyAnimationTime(animationTime); }, [animationTime]);
   useEffect(() => { playModeRef.current = playMode; handlesRef.current?.resetGameState(); }, [playMode]);
   useEffect(() => {
     toolRef.current = viewportTool;
@@ -378,6 +384,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   useEffect(() => {
     blueprintRef.current = blueprint;
     handlesRef.current?.rebuildScene(blueprint);
+    handlesRef.current?.applyAnimationTime(animationTimeRef.current);
     handlesRef.current?.loadHdri(blueprint.appliedHdriUrl || null);
   }, [blueprint]);
   useEffect(() => {
@@ -923,6 +930,23 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       applyLiveParams();
     };
 
+    const applyAnimationTime = (time: number) => {
+      const bp = blueprintRef.current;
+      const animated = evaluateBlueprintAnimations(bp, time);
+      for (const entity of bp.entities) {
+        if (entity.type === 'player') continue;
+        const object = entityObjects.get(entity.id);
+        if (!object) continue;
+        const transform = animated.get(entity.id);
+        const position = transform?.position ?? entity.position;
+        const rotation = transform?.rotation ?? entity.rotation ?? [0, entity.rotationY ?? 0, 0];
+        const scale = transform?.scale ?? entity.scale;
+        object.position.set(position[0], entity.type === 'building' ? position[1] + scale[1] * 0.5 : position[1], position[2]);
+        object.rotation.set(rotation[0], rotation[1], rotation[2]);
+        object.scale.set(scale[0] / entity.scale[0], scale[1] / entity.scale[1], scale[2] / entity.scale[2]);
+      }
+    };
+
     const syncEditorSelection = () => {
       if (!editorEnabledRef.current || playModeRef.current || terrainBrushModeRef.current || !selectedEntityIdRef.current) {
         transformControls.detach();
@@ -993,7 +1017,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       bolts.push({ mesh: bolt, vel: dir.multiplyScalar(48), life: 1.5 });
     };
 
-    handlesRef.current = { rebuildScene, loadHdri, loadGroundTex, syncGlbs, applyLiveParams, resetView, resetGameState, syncEditorSelection };
+    handlesRef.current = { rebuildScene, loadHdri, loadGroundTex, syncGlbs, applyLiveParams, resetView, resetGameState, syncEditorSelection, applyAnimationTime };
     rebuildScene(blueprintRef.current);
     resetView();
     if (blueprintRef.current.appliedHdriUrl) loadHdri(blueprintRef.current.appliedHdriUrl);
