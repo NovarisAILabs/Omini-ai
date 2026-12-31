@@ -93,3 +93,10 @@ Open the app from an allowed origin and select **3D Software** in the Game Studi
 - Epic Unreal MCP: https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor
 - Blender Lab MCP security note: https://www.blender.org/lab/mcp-server/
 - Blender Lab MCP setup: https://projects.blender.org/lab/blender_mcp/wiki/Setup
+
+
+## Omini Brain AI planning
+
+The Unreal planner now runs in the local authenticated bridge and uses the configured Gemini provider first, with Groq fallback. Configure `GEMINI_API_KEY` and/or `GROQ_API_KEY` in the environment used to launch `npm run studio:bridge`; the hosted app's secret environment is separate from this local process.
+
+The model returns a constrained intent decision, not an MCP tool name or raw tool arguments. Omini normalizes that decision into its fixed operation allowlist: read-only scene inspection, one fixed point-light creation, or moving one named actor to bounded XYZ coordinates. Unsupported or ambiguous requests stop with a clarification error. The UI previews the normalized plan and still requires a separate click for each mutation. The bridge validates the plan again before it can reach Unreal.
