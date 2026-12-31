@@ -221,6 +221,9 @@ class RequestHandler(BaseHTTPRequestHandler):
         except Exception as exc:
             self._send(400, {"error": str(exc)})
             return
+        if COMMANDS.qsize() >= 32:
+            self._send(429, {"error": "Blender bridge queue is full; retry after the current operations finish."})
+            return
         result = {"event": threading.Event(), "command": command, "result": None}
         COMMANDS.put(result)
         if not result["event"].wait(18):
@@ -231,6 +234,9 @@ class RequestHandler(BaseHTTPRequestHandler):
 
 
 def _process_commands():
+    global BRIDGE_TOKEN
+    prefs = _prefs()
+    BRIDGE_TOKEN = prefs.bridge_token if prefs else ""
     for _ in range(8):
         try:
             item = COMMANDS.get_nowait()
