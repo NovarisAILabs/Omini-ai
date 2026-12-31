@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createStudioProductionPlan, enhanceStudioProductionPlan } from './studioProductionPlanner';
+import { buildPlayablePrototypePrompt, createStudioProductionPlan, enhanceStudioProductionPlan } from './studioProductionPlanner';
 
 test('creates an engine-neutral plan with coordinated design, assets and gameplay', () => {
   const plan = createStudioProductionPlan({ prompt: 'Create a fantasy RPG with quests, villages and adaptive enemies', engine: 'any' });
@@ -34,4 +34,13 @@ test('accepts bounded AI enrichment without allowing it to replace task or asset
   assert.equal(enhanced.aiEnhancement?.provider, 'groq');
   assert.equal(enhanced.tasks.length, plan.tasks.length);
   assert.equal(enhanced.assets.length, plan.assets.length);
+});
+
+test('builds a bounded prototype prompt that carries the design and gameplay brief forward', () => {
+  const plan = createStudioProductionPlan({ prompt: 'A fantasy exploration game with villages, quests and intelligent guards' });
+  const prompt = buildPlayablePrototypePrompt(plan);
+  assert.ok(prompt.length <= 800);
+  assert.match(prompt, /fantasy exploration game/i);
+  assert.match(prompt, /Gameplay loop/i);
+  assert.match(prompt, /interactive props/i);
 });
