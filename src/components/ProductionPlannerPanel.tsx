@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Loader2, Sparkles, X } from 'lucide-react';
+import { Loader2, Play, Sparkles, X } from 'lucide-react';
+import { buildPlayablePrototypePrompt } from '../brain/studioProductionPlanner';
 
-type Props = { onClose: () => void };
+type Props = { onClose: () => void; onGeneratePrototype: (prompt: string) => Promise<boolean> };
 type Plan = {
   title: string; genre: string; engine: string; designDirection: string;
   coreLoop: string[]; team: Array<{ id: string; title: string; department: string }>;
@@ -11,12 +12,23 @@ type Plan = {
   aiEnhancement?: { provider: string; risks: string[] };
 };
 
-export function ProductionPlannerPanel({ onClose }: Props) {
+export function ProductionPlannerPanel({ onClose, onGeneratePrototype }: Props) {
   const [prompt, setPrompt] = useState('Create an open-world football adventure with clubs, stadiums, career progression and intelligent teammates');
   const [engine, setEngine] = useState('any');
   const [plan, setPlan] = useState<Plan | null>(null);
   const [busy, setBusy] = useState(false);
+  const [prototypeBusy, setPrototypeBusy] = useState(false);
   const [error, setError] = useState('');
+  const generatePrototype = async () => {
+    if (!plan || prototypeBusy) return;
+    setPrototypeBusy(true); setError('');
+    try {
+      const success = await onGeneratePrototype(buildPlayablePrototypePrompt(plan));
+      if (success) onClose();
+      else setError('The prototype generator could not finish. Check the studio error message and try again.');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Prototype generation failed.'); }
+    finally { setPrototypeBusy(false); }
+  };
   const generate = async () => {
     setBusy(true); setError('');
     try {
@@ -52,6 +64,8 @@ export function ProductionPlannerPanel({ onClose }: Props) {
             <div><h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">Production task graph · {plan.tasks.length}</h3><div className="space-y-2">{plan.tasks.map((task, index) => <div key={task.id} className="rounded-lg border border-white/10 bg-white/[0.025] p-3"><div className="text-sm font-semibold text-white">{index + 1}. {task.title}</div><p className="mt-1 text-xs text-slate-400">{task.description}</p><p className="mt-2 text-[11px] text-emerald-200">Done when: {task.acceptanceCriteria.join(' · ')}</p></div>)}</div></div>
             <div><h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">3D & audio asset briefs · {plan.assets.length}</h3><div className="grid gap-2 sm:grid-cols-2">{plan.assets.map((asset) => <div key={asset.id} className="rounded-lg border border-white/10 p-3"><div className="text-xs font-semibold text-white">{asset.name}</div><p className="mt-1 text-[11px] text-slate-400">{asset.kind} · {asset.targetFormat}</p><p className="mt-2 text-[11px] text-slate-500">{asset.prompt}</p></div>)}</div></div>
             <div><h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">Gameplay intelligence</h3><div className="space-y-2">{plan.gameplay.map((feature) => <div key={feature.id} className="rounded-lg border border-white/10 p-3"><div className="text-xs font-semibold text-white">{feature.name}</div><p className="mt-1 text-xs text-slate-400">{feature.purpose}</p><p className="mt-1 text-[11px] text-violet-200">{feature.npcBehaviour}</p></div>)}</div></div>
+            <button disabled={prototypeBusy} onClick={generatePrototype} className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-400 px-4 py-3 text-sm font-bold text-slate-950 disabled:opacity-50">{prototypeBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}{prototypeBusy ? 'Generating playable 3D prototype…' : 'Generate playable 3D prototype'}</button>
+            <p className="text-[11px] text-slate-500">Creates a scene blueprint using Omini’s existing AI Game Director. Test it in the viewport and export it with the existing project tools.</p>
           </>}
         </div>
       </div>
