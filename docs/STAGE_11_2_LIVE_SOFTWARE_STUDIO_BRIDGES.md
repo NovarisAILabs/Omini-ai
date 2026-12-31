@@ -110,3 +110,8 @@ Before generating any Unreal plan, the local bridge performs the approved read-o
 ### Structured Unreal scene inventory
 
 The local bridge now extracts a bounded, display-oriented actor inventory from common JSON and MCP text result shapes. It recognizes actor names plus available class/type, location/transform, and component-name fields, deduplicates actor names, caps traversal depth and inventory size, and ignores malformed or non-finite transform vectors. The Studio panel displays this inventory separately from the original raw snapshot. This is observational context only: it does not grant new MCP permissions, and all scene modifications remain behind the existing allowlist, schema checks, and approval click. If a particular Unreal MCP plugin returns a different schema, the inventory may be empty while the raw snapshot remains available for diagnosis.
+
+
+### Actor hierarchy and component context
+
+The structured Unreal inventory also captures common parent/attachment relationships and bounded component details when present in the MCP response. Actor entries may include a parent actor, attached child actor names, component names/classes, and component-relative locations. The Software Studio panel renders these as a lightweight hierarchy view. Omini Brain receives a separately bounded serialization of this structured context alongside the raw scene snapshot, with explicit instructions to treat both as untrusted data. This improves descriptive grounding only; it does not add new mutation operations or grant permission to modify a parent, child, or component. Actual editor actions remain restricted to the existing fixed operation allowlist and approval flow. MCP schema variation may mean some relationship fields are unavailable.
