@@ -39,6 +39,7 @@ export async function discoverUnrealMcp(endpoint = process.env.OMINI_UNREAL_MCP_
 
   let requestId = 0;
   let sessionId: string | null = null;
+  let initialized = false;
   const protocolVersion = "2025-03-26";
 
   const post = async (method: string, params?: Record<string, unknown>, notification = false) => {
@@ -48,7 +49,7 @@ export async function discoverUnrealMcp(endpoint = process.env.OMINI_UNREAL_MCP_
       headers: {
         "Content-Type": "application/json",
         "Accept": "application/json, text/event-stream",
-        "MCP-Protocol-Version": protocolVersion,
+        ...(initialized ? { "MCP-Protocol-Version": protocolVersion } : {}),
         ...(sessionId ? { "Mcp-Session-Id": sessionId } : {})
       },
       body: JSON.stringify({
@@ -76,6 +77,7 @@ export async function discoverUnrealMcp(endpoint = process.env.OMINI_UNREAL_MCP_
     clientInfo: { name: "omini-ai-game-studio", version: "0.1.0" }
   });
   if (!initialized.result) throw new Error("Unreal MCP did not return an initialize result.");
+  initialized = true;
   await post("notifications/initialized", undefined, true);
   const listed = await post("tools/list", {});
   const rawTools = Array.isArray(listed.result?.tools) ? listed.result.tools as McpTool[] : [];
