@@ -1,0 +1,166 @@
+import React, { useState } from "react";
+import { Box, CheckCircle2, ChevronDown, ChevronUp, CircleAlert, Loader2, PlugZap, RefreshCw, X } from "lucide-react";
+
+const BRIDGE_URL = "http://127.0.0.1:43127";
+
+type UnrealResult = {
+  connected?: boolean;
+  endpoint?: string;
+  serverInfo?: Record<string, unknown>;
+  toolCount?: number;
+  tools?: Array<{ name: string; description: string }>;
+  note?: string;
+  error?: string;
+};
+
+type BlenderResult = {
+  connected?: boolean;
+  service?: string;
+  blenderVersion?: string;
+  tokenConfigured?: boolean;
+  scene?: string;
+  objectCount?: number;
+  objects?: Array<{ name: string; type: string; location: number[] }>;
+  created?: string;
+  error?: string;
+};
+
+type Props = { onClose: () => void };
+
+export function SoftwareStudioPanel({ onClose }: Props) {
+  const [token, setToken] = useState("");
+  const [unreal, setUnreal] = useState<UnrealResult | null>(null);
+  const [blender, setBlender] = useState<BlenderResult | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [showTools, setShowTools] = useState(false);
+
+  const request = async (path: string, method: "GET" | "POST" = "GET", body?: unknown) => {
+    if (!token.trim()) throw new Error("Enter the local bridge token first.");
+    const response = await fetch(`${BRIDGE_URL}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token.trim()}`,
+        ...(body ? { "Content-Type": "application/json" } : {})
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(25_000)
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error((payload as { error?: string }).error || `Bridge request failed (${response.status}).`);
+    return payload as BlenderResult & UnrealResult;
+  };
+
+  const run = async (id: string, action: () => Promise<void>) => {
+    setBusy(id);
+    setError(null);
+    try { await action(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "The local bridge request failed."); }
+    finally { setBusy(null); }
+  };
+
+  const connectUnreal = () => run("unreal", async () => {
+    const result = await request("/api/unreal/connect", "POST");
+    setUnreal(result);
+  });
+
+  const inspectBlender = () => run("blender", async () => {
+    const result = await request("/api/blender/status");
+    setBlender(result);
+  });
+
+  const inspectScene = () => run("inspect", async () => {
+    const result = await request("/api/blender/command", "POST", { operation: "scene.inspect" });
+    setBlender((current) => ({ ...current, ...result }));
+  });
+
+  const createCube = () => run("create", async () => {
+    const result = await request("/api/blender/command", "POST", {
+      operation: "scene.create",
+      primitive: "CUBE",
+      name: "Omini_Cube",
+      location: [0, 0, 0],
+      approved: true
+    });
+    setBlender((current) => ({ ...current, ...result }));
+  });
+
+  const loading = (id: string) => busy === id;
+
+  return (
+    <div className="fixed inset-0 z-[100] flex justify-end bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Professional software connections">
+      <div className="flex h-full w-full max-w-[520px] flex-col border-l border-white/10 bg-[#101521] shadow-2xl">
+        <header className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+          <div>
+            <div className="flex items-center gap-2 text-sm font-bold text-white"><PlugZap className="h-4 w-4 text-cyan-300" /> Professional Software</div>
+            <p className="mt-1 text-xs text-slate-400">Local MCP connections for Unreal Engine and Blender</p>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white" aria-label="Close"><X className="h-4 w-4" /></button>
+        </header>
+
+        <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          <section className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+            <label htmlFor="omini-bridge-token" className="text-xs font-semibold text-slate-200">Local bridge token</label>
+            <input id="omini-bridge-token" type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} placeholder="Paste OMINI_STUDIO_BRIDGE_TOKEN" className="mt-2 w-full rounded-lg border border-white/10 bg-[#090e18] px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-600 focus:border-cyan-400/60" />
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">The token is used only for requests in this panel and is not saved to browser storage.</p>
+          </section>
+
+          <section className="rounded-xl border border-white/10 bg-[#151d2b] p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-semibold text-white"><Box className="h-4 w-4 text-violet-300" /> Unreal Engine</div>
+                <p className="mt-1 text-xs text-slate-400">Epic's local Streamable HTTP MCP server</p>
+              </div>
+              <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${unreal?.connected ? "bg-emerald-400/10 text-emerald-300" : "bg-slate-500/15 text-slate-400"}`}>{unreal?.connected ? "Connected" : "Not connected"}</span>
+            </div>
+            <button type="button" onClick={connectUnreal} disabled={Boolean(busy)} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-violet-400/30 bg-violet-400/10 px-3 py-2.5 text-xs font-semibold text-violet-200 hover:bg-violet-400/20 disabled:opacity-50">
+              {loading("unreal") ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Connect and discover tools
+            </button>
+            {unreal?.connected && <div className="mt-3 rounded-lg bg-black/20 p-3">
+              <div className="flex items-center gap-2 text-xs text-emerald-300"><CheckCircle2 className="h-3.5 w-3.5" /> {String(unreal.serverInfo?.name || "Unreal MCP")} · {unreal.toolCount || 0} tools discovered</div>
+              <p className="mt-1 text-[11px] text-slate-500">{String(unreal.serverInfo?.version || "Engine version supplied by editor")}</p>
+              <button type="button" onClick={() => setShowTools((value) => !value)} className="mt-2 flex items-center gap-1 text-xs text-cyan-300">{showTools ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />} {showTools ? "Hide" : "View"} discovered tools</button>
+              {showTools && <div className="mt-2 max-h-48 space-y-1 overflow-auto border-t border-white/10 pt-2">
+                {(unreal.tools || []).map((tool) => <div key={tool.name} className="rounded bg-white/[0.04] px-2 py-1.5"><div className="break-all text-[11px] font-medium text-slate-200">{tool.name}</div>{tool.description && <div className="mt-0.5 text-[10px] text-slate-500">{tool.description}</div>}</div>)}
+              </div>}
+              <p className="mt-2 text-[10px] leading-relaxed text-amber-300/80">{unreal.note}</p>
+            </div>}
+          </section>
+
+          <section className="rounded-xl border border-white/10 bg-[#151d2b] p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-semibold text-white"><Box className="h-4 w-4 text-orange-300" /> Blender</div>
+                <p className="mt-1 text-xs text-slate-400">Omini's restricted local Blender add-on</p>
+              </div>
+              <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${blender?.connected ? "bg-emerald-400/10 text-emerald-300" : "bg-slate-500/15 text-slate-400"}`}>{blender?.connected ? "Connected" : "Not connected"}</span>
+            </div>
+            <button type="button" onClick={inspectBlender} disabled={Boolean(busy)} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-orange-400/30 bg-orange-400/10 px-3 py-2.5 text-xs font-semibold text-orange-200 hover:bg-orange-400/20 disabled:opacity-50">
+              {loading("blender") ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Detect Blender add-on
+            </button>
+            {blender?.connected && <div className="mt-3 rounded-lg bg-black/20 p-3">
+              <div className="flex items-center gap-2 text-xs text-emerald-300"><CheckCircle2 className="h-3.5 w-3.5" /> Blender {blender.blenderVersion || "running"}</div>
+              {typeof blender.scene === "string" && <p className="mt-1 text-[11px] text-slate-400">Scene: {blender.scene} · {blender.objectCount || 0} objects</p>}
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button type="button" onClick={inspectScene} disabled={Boolean(busy)} className="rounded-lg border border-white/10 bg-white/5 px-2 py-2 text-xs text-slate-200 hover:bg-white/10 disabled:opacity-50">{loading("inspect") ? "Inspecting…" : "Inspect scene"}</button>
+                <button type="button" onClick={createCube} disabled={Boolean(busy)} className="rounded-lg border border-orange-400/30 bg-orange-400/10 px-2 py-2 text-xs text-orange-200 hover:bg-orange-400/20 disabled:opacity-50">{loading("create") ? "Creating…" : "Create cube"}</button>
+              </div>
+              <p className="mt-2 text-[10px] leading-relaxed text-slate-500">Create cube modifies the active Blender scene. Clicking it is your approval for this one operation.</p>
+              {blender.created && <p className="mt-2 text-xs text-emerald-300">Created: {blender.created}</p>}
+              {blender.objects && <div className="mt-3 max-h-40 space-y-1 overflow-auto border-t border-white/10 pt-2">
+                {blender.objects.map((object) => <div key={object.name} className="flex justify-between gap-2 text-[10px] text-slate-300"><span className="truncate">{object.name}</span><span className="text-slate-500">{object.type}</span></div>)}
+              </div>}
+            </div>}
+            {blender?.tokenConfigured === false && <p className="mt-2 text-[10px] text-amber-300">Set the same Blender bridge token in Blender add-on preferences and the local bridge environment.</p>}
+          </section>
+
+          {error && <div className="flex items-start gap-2 rounded-lg border border-rose-400/20 bg-rose-400/10 p-3 text-xs text-rose-200"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{error}</div>}
+
+          <div className="rounded-xl border border-cyan-400/15 bg-cyan-400/[0.04] p-3 text-[11px] leading-relaxed text-slate-400">
+            <strong className="text-cyan-200">Local-only security:</strong> Omini binds its bridge to 127.0.0.1, checks the browser origin and bridge token, and does not expose an unauthenticated remote MCP endpoint. Unreal tool discovery is read-only in this stage. Blender accepts only named scene, transform, validation and asset operations; arbitrary Python is not available.
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
