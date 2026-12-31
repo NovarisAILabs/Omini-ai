@@ -2,7 +2,8 @@ import crypto from "node:crypto";
 import express, { type Request, type Response, type NextFunction } from "express";
 import http from "node:http";
 import { z } from "zod";
-import { discoverUnrealMcp } from "./unrealMcpClient";
+import { discoverUnrealMcp, executeApprovedUnrealOperation } from "./unrealMcpClient";
+import { validateUnrealStudioPlan } from "../brain/unrealStudioPlanner";
 
 const PORT = Number(process.env.OMINI_STUDIO_BRIDGE_PORT) || 43127;
 const BLENDER_ENDPOINT = "http://127.0.0.1:43128";
@@ -192,6 +193,34 @@ function createBridgeApp() {
       res.json(await discoverUnrealMcp());
     } catch (error) {
       res.status(502).json({ connected: false, error: error instanceof Error ? error.message : "Could not connect to Unreal MCP." });
+    }
+  });
+
+  app.post("/api/unreal/execute", async (req, res) => {
+    const { operation, arguments: operationArguments, approved } = req.body || {};
+    const plan = {
+      operation,
+      summary: typeof req.body?.summary === "string" ? req.body.summary : "",
+      arguments: operationArguments && typeof operationArguments === "object" ? operationArguments : {},
+      requiresApproval: operation !== "scene.inspect"
+    };
+    if (!validateUnrealStudioPlan(plan)) {
+      res.status(400).json({ error: "Invalid Omini Unreal operation plan." });
+      return;
+    }
+    if (plan.requiresApproval && approved !== true) {
+      res.status(403).json({ error: "This scene change requires a separate explicit approval." });
+      return;
+    }
+    try {
+      const result = await executeApprovedUnrealOperation(
+        plan.operation,
+        plan.arguments,
+        approved === true
+      );
+      res.json({ ok: true, operation: plan.operation, result });
+    } catch (error) {
+      res.status(502).json({ ok: false, operation: plan.operation, error: error instanceof Error ? error.message : "Unreal operation failed." });
     }
   });
 
