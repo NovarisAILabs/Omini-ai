@@ -182,7 +182,7 @@ export function SoftwareStudioPanel({ onClose }: Props) {
               <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">{unrealPlan.operation}</div>
               <p className="mt-1 text-xs text-slate-200">{unrealPlan.summary}</p>
               <pre className="mt-2 max-h-28 overflow-auto whitespace-pre-wrap break-words rounded bg-black/25 p-2 text-[10px] text-slate-400">{JSON.stringify(unrealPlan.arguments, null, 2)}</pre>
-              <button type="button" onClick={executeUnrealCommand} disabled={Boolean(busy) || (unrealPlan.requiresApproval && !unreal?.connected) || Boolean(unreal?.toolSearchMode)} className="mt-3 w-full rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/20 disabled:opacity-40">
+              <button type="button" onClick={executeUnrealCommand} disabled={Boolean(busy) || !unreal?.connected} className="mt-3 w-full rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/20 disabled:opacity-40">
                 {loading("unreal-execute") ? "Sending to Unreal…" : unrealPlan.requiresApproval ? "Approve and run this change" : "Run read-only inspection"}
               </button>
               {unrealPlan.requiresApproval && <p className="mt-2 text-[10px] text-amber-300/80">Clicking the button approves only this one scene change.</p>}
