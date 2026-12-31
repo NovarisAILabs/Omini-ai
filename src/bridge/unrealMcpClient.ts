@@ -28,9 +28,7 @@ export function validateMcpArguments(value: unknown, schema: Record<string, unkn
     const properties = (schema.properties && typeof schema.properties === "object" ? schema.properties : {}) as Record<string, Record<string, unknown>>;
     const required = Array.isArray(schema.required) ? schema.required as string[] : [];
     for (const key of required) if (!(key in record)) throw new Error(`${path}.${key} is required by Unreal's tool schema.`);
-    if (schema.additionalProperties === false) {
-      for (const key of Object.keys(record)) if (!(key in properties)) throw new Error(`${path}.${key} is not accepted by Unreal's tool schema.`);
-    }
+    for (const key of Object.keys(record)) if (!(key in properties)) throw new Error(`${path}.${key} is not accepted by Omini's strict tool mapping.`);
     for (const [key, item] of Object.entries(record)) if (properties[key]) validateMcpArguments(item, properties[key], `${path}.${key}`);
     return;
   }
@@ -142,10 +140,12 @@ export async function executeApprovedUnrealOperation(
   if (operation !== "scene.inspect" && !approved) throw new Error("This Unreal operation requires explicit user approval.");
   if (operation === "scene.inspect" && Object.keys(args).length) throw new Error("Scene inspection accepts no arguments.");
   if (operation === "scene.create") {
+    if (Object.keys(args).sort().join(",") !== "actorClass,location,name") throw new Error("Point-light creation accepts only actorClass, name, and location.");
     if (args.actorClass !== "/Script/Engine.PointLight" || args.name !== "Omini_PointLight") throw new Error("Only the reviewed Omini point-light creation action is enabled.");
     if (!Array.isArray(args.location) || args.location.length !== 3 || args.location.some(n => typeof n !== "number" || !Number.isFinite(n) || Math.abs(n) > 10000)) throw new Error("Point-light location must contain three bounded finite coordinates.");
   }
   if (operation === "scene.transform") {
+    if (Object.keys(args).sort().join(",") !== "actorName,location") throw new Error("Actor movement accepts only actorName and location.");
     if (typeof args.actorName !== "string" || !/^[A-Za-z0-9_ -]{1,48}$/.test(args.actorName)) throw new Error("Enter a valid actor name.");
     if (!Array.isArray(args.location) || args.location.length !== 3 || args.location.some(n => typeof n !== "number" || !Number.isFinite(n) || Math.abs(n) > 10000)) throw new Error("Actor location must contain three bounded finite coordinates.");
   }
