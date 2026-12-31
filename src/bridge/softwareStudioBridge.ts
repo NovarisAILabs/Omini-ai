@@ -2,8 +2,9 @@ import crypto from "node:crypto";
 import express, { type Request, type Response, type NextFunction } from "express";
 import http from "node:http";
 import { z } from "zod";
+import { GoogleGenAI } from "@google/genai";
 import { discoverUnrealMcp, executeApprovedUnrealOperation } from "./unrealMcpClient";
-import { validateUnrealStudioPlan } from "../brain/unrealStudioPlanner";
+import { normalizeAiUnrealDecision, validateUnrealStudioPlan } from "../brain/unrealStudioPlanner";
 
 const PORT = Number(process.env.OMINI_STUDIO_BRIDGE_PORT) || 43127;
 const BLENDER_ENDPOINT = "http://127.0.0.1:43128";
@@ -45,6 +46,68 @@ function safeEqual(left: string, right: string): boolean {
   const a = Buffer.from(left);
   const b = Buffer.from(right);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+const plannerGemini = process.env.GEMINI_API_KEY?.trim()
+  ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { headers: { "User-Agent": "omini-software-studio" } } })
+  : null;
+
+const unrealDecisionSchema = {
+  type: "object",
+  properties: {
+    operation: { type: "string", enum: ["scene.inspect", "scene.create", "scene.transform", "unsupported"] },
+    actorName: { type: ["string", "null"] },
+    location: { type: ["array", "null"], items: { type: "number" } },
+    clarification: { type: ["string", "null"] }
+  },
+  required: ["operation", "actorName", "location", "clarification"]
+};
+
+async function generateUnrealDecision(prompt: string): Promise<{ value: unknown; provider: "gemini" | "groq" }> {
+  const system = "You are Omini Brain's Unreal scene intent planner. You are a planner only, never an executor. Choose exactly one operation: scene.inspect for read-only scene/level/actor inspection; scene.create only when the user clearly asks to add/create/spawn a point light; scene.transform only when the user clearly asks to move a named actor and provides three XYZ coordinates; otherwise unsupported. Never select, name, or invent MCP tools. Never propose deletion, scripts, console commands, file access, imports, exports, arbitrary code, or any other operation. For scene.transform, extract only actorName and exactly three finite coordinates, each between -10000 and 10000. For scene.create, actorName and location must be null because Omini fixes the light class, name, and location. For scene.inspect, actorName and location must be null. Use clarification for unsupported or ambiguous requests. Return JSON only.";
+  const input = JSON.stringify({ userRequest: prompt });
+  let geminiError: unknown;
+  if (plannerGemini && process.env.GEMINI_API_KEY?.trim()) {
+    try {
+      const result = await plannerGemini.interactions.create({
+        model: "gemini-helium",
+        system_instruction: system,
+        input,
+        generation_config: { thinking_level: "low" },
+        response_format: { type: "text", mime_type: "application/json", schema: unrealDecisionSchema },
+        store: false
+      } as never);
+      const raw = result.output_text?.trim();
+      if (!raw) throw new Error("Gemini returned an empty Unreal plan.");
+      return { value: JSON.parse(raw), provider: "gemini" };
+    } catch (error) {
+      geminiError = error;
+      console.warn("[Omini Unreal Planner] Gemini failed; trying Groq fallback.");
+    }
+  }
+  if (!process.env.GROQ_API_KEY?.trim()) {
+    if (geminiError) throw geminiError;
+    throw new Error("No AI provider is configured for Omini Brain. Add GEMINI_API_KEY or GROQ_API_KEY to the local bridge environment.");
+  }
+  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: process.env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile",
+      temperature: 0.1,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: `${system} Return JSON matching this schema: ${JSON.stringify(unrealDecisionSchema)}` },
+        { role: "user", content: input }
+      ]
+    }),
+    signal: AbortSignal.timeout(25_000)
+  });
+  if (!response.ok) throw new Error(`Groq planner fallback failed (${response.status}).`);
+  const payload = await response.json() as { choices?: Array<{ message?: { content?: string | null } }> };
+  const raw = payload.choices?.[0]?.message?.content?.trim();
+  if (!raw) throw new Error("Groq returned an empty Unreal plan.");
+  return { value: JSON.parse(raw), provider: "groq" };
 }
 
 function createBridgeApp() {
@@ -193,6 +256,22 @@ function createBridgeApp() {
       res.json(await discoverUnrealMcp());
     } catch (error) {
       res.status(502).json({ connected: false, error: error instanceof Error ? error.message : "Could not connect to Unreal MCP." });
+    }
+  });
+
+  app.post("/api/unreal/plan", async (req, res) => {
+    const parsed = z.object({ prompt: z.string().trim().min(1).max(240) }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Enter an Unreal instruction of 1–240 characters." });
+      return;
+    }
+    try {
+      const decision = await generateUnrealDecision(parsed.data.prompt);
+      const plan = normalizeAiUnrealDecision(decision.value);
+      if (!validateUnrealStudioPlan(plan)) throw new Error("Omini Brain produced a plan that failed local validation.");
+      res.json({ plan, provider: decision.provider, aiPlanned: true });
+    } catch (error) {
+      res.status(422).json({ error: error instanceof Error ? error.message : "Omini Brain could not plan this Unreal command." });
     }
   });
 
