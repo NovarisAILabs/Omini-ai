@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decodeMcpResponse, discoverUnrealMcp } from "./unrealMcpClient.ts";
+import { decodeMcpResponse, discoverUnrealMcp, validateMcpArguments } from "./unrealMcpClient.ts";
 import { isLoopbackStudioEndpoint } from "../brain/softwareStudioAdapters.ts";
 
 test("MCP JSON responses decode without changing the result", () => {
@@ -36,4 +36,11 @@ test("Unreal MCP discovery refuses non-local endpoints before making a request",
     discoverUnrealMcp("http://192.168.1.10:8000/mcp"),
     /loopback URL/i
   );
+});
+
+test("Unreal argument validation rejects fields outside a strict tool schema", () => {
+  const schema = { type: "object", properties: { actorName: { type: "string" } }, required: ["actorName"], additionalProperties: false };
+  assert.doesNotThrow(() => validateMcpArguments({ actorName: "Actor_Main" }, schema));
+  assert.throws(() => validateMcpArguments({ actorName: "Actor_Main", consoleCommand: "..." }, schema), /not accepted/i);
+  assert.throws(() => validateMcpArguments({}, schema), /required/i);
 });
