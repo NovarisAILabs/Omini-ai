@@ -13,7 +13,7 @@ type McpTool = {
   inputSchema?: Record<string, unknown>;
 };
 
-function decodeResponse(raw: string, contentType: string): JsonRpcResponse {
+export function decodeMcpResponse(raw: string, contentType: string): JsonRpcResponse {
   if (contentType.includes("text/event-stream")) {
     const data = raw.split(/\r?\n/).filter((line) => line.startsWith("data:"))
       .map((line) => line.slice(5).trim()).filter(Boolean).join("\n");
@@ -65,7 +65,7 @@ export async function discoverUnrealMcp(endpoint = process.env.OMINI_UNREAL_MCP_
     }
     sessionId = response.headers.get("mcp-session-id") || sessionId;
     if (notification || response.status === 202) return {} as JsonRpcResponse;
-    const parsed = decodeResponse(await response.text(), response.headers.get("content-type") || "");
+    const parsed = decodeMcpResponse(await response.text(), response.headers.get("content-type") || "");
     if (parsed.error) throw new Error(parsed.error.message || `Unreal MCP ${method} failed.`);
     return parsed;
   };
