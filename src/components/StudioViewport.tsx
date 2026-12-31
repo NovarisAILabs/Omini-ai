@@ -628,7 +628,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     let jumpVel = 0;
     let grounded = true;
 
-    interface Mover { mesh: THREE.Group; baseY: number; speed: number; hover: boolean; phase: number }
+    interface Mover { id: string; mesh: THREE.Group; baseY: number; speed: number; hover: boolean; phase: number }
     interface EnemyRuntime { id: string; mesh: THREE.Group; originX: number; originZ: number; phase: number; hp: number; alive: boolean; hover: boolean }
     interface BoltRuntime { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }
     interface ParticleRuntime { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }
@@ -855,6 +855,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
           entitiesGroup.add(vg);
           entityObjects.set(e.id, vg);
           movers.push({
+            id: e.id,
             mesh: vg,
             baseY: e.position[1],
             speed: e.hover ? 8.5 + Math.random() * 4.5 : 0,
@@ -1124,6 +1125,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       const tStart = performance.now();
       const dt = Math.min(clock.getDelta(), 0.08);
       const t = clock.elapsedTime;
+      applyAnimationTime(animationTimeRef.current);
 
       // Unified keyboard + standard gamepad input, sampled once per simulation tick.
       const pad = normalizeGamepadInput(navigator.getGamepads?.()[0] ?? null);
@@ -1177,6 +1179,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
 
       // Hover cars & ambient animation
       for (const m of movers) {
+        if (blueprintRef.current.animationTracks?.some((track) => track.entityId === m.id)) continue;
         m.mesh.position.y = m.baseY + Math.sin(t * 2.2 + m.phase) * (m.hover ? 0.35 : 0.0);
         if (m.speed > 0) {
           m.mesh.position.z += (m.mesh.rotation.y > 1.5 ? 1 : -1) * m.speed * dt;
@@ -1190,14 +1193,17 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       enemyNavigation.update(dt, [playerPos.x, playerPos.y, playerPos.z], playModeRef.current);
       for (const en of enemies) {
         if (!en.alive) continue;
-        const agentPosition = enemyNavigation.getPosition(en.id);
+        const hasAnimationTrack = blueprintRef.current.animationTracks?.some((track) => track.entityId === en.id);
+        const agentPosition = hasAnimationTrack ? null : enemyNavigation.getPosition(en.id);
         if (agentPosition) {
           en.mesh.position.x = THREE.MathUtils.damp(en.mesh.position.x, agentPosition[0], 6, dt);
           en.mesh.position.z = THREE.MathUtils.damp(en.mesh.position.z, agentPosition[2], 6, dt);
         }
-        if (en.hover) en.mesh.position.y = 2.3 + Math.sin(t * 2.5 + en.phase) * 0.3;
-        else en.mesh.position.y = Math.max(0.8, en.mesh.position.y);
-        en.mesh.lookAt(playerPos.x, en.mesh.position.y, playerPos.z);
+        if (!hasAnimationTrack) {
+          if (en.hover) en.mesh.position.y = 2.3 + Math.sin(t * 2.5 + en.phase) * 0.3;
+          else en.mesh.position.y = Math.max(0.8, en.mesh.position.y);
+          en.mesh.lookAt(playerPos.x, en.mesh.position.y, playerPos.z);
+        }
 
         if (playModeRef.current && gameState.status === 'playing' && gameState.dmgCooldown <= 0) {
           if (en.mesh.position.distanceTo(playerPos) < 2.2) {
