@@ -52,6 +52,7 @@ export interface UnrealMcpDiscovery {
   tools: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>;
   toolCount: number;
   toolSearchMode: boolean;
+  toolsets?: Array<{ name: string; description: string }>;
   note: string;
 }
 
@@ -102,17 +103,94 @@ async function createUnrealSession(endpoint: string) {
   return { post, initialized: initialized.result, tools, protocolVersion };
 }
 
+function unwrapToolResult(result: Record<string, unknown>): Record<string, unknown> {
+  if (result.structuredContent && typeof result.structuredContent === "object") return result.structuredContent as Record<string, unknown>;
+  const blocks = Array.isArray(result.content) ? result.content as Array<Record<string, unknown>> : [];
+  for (const block of blocks) {
+    if (typeof block.text !== "string") continue;
+    try {
+      const parsed = JSON.parse(block.text);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+    } catch { /* Keep looking; tool output can contain explanatory text blocks. */ }
+  }
+  return result;
+}
+
+function readToolsets(value: Record<string, unknown>): Array<{ name: string; description: string }> {
+  const raw = Array.isArray(value.toolsets) ? value.toolsets : Array.isArray(value.items) ? value.items : [];
+  return raw.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const entry = item as Record<string, unknown>;
+    const name = typeof entry.name === "string" ? entry.name : typeof entry.toolset_name === "string" ? entry.toolset_name : "";
+    if (!name || name.length > 180) return [];
+    return [{ name, description: String(entry.description || "").slice(0, 500) }];
+  }).slice(0, 120);
+}
+
+function readDescribedTools(value: Record<string, unknown>): McpTool[] {
+  const direct = Array.isArray(value.tools) ? value.tools : [];
+  const grouped = Array.isArray(value.toolsets)
+    ? (value.toolsets as Array<Record<string, unknown>>).flatMap(group => Array.isArray(group.tools) ? group.tools : [])
+    : [];
+  return [...direct, ...grouped].flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const entry = item as Record<string, unknown>;
+    const name = typeof entry.name === "string" ? entry.name : typeof entry.qualified_name === "string" ? entry.qualified_name : "";
+    if (!name || name.length > 240) return [];
+    return [{
+      name,
+      description: String(entry.description || "").slice(0, 500),
+      inputSchema: entry.inputSchema && typeof entry.inputSchema === "object" ? entry.inputSchema as Record<string, unknown>
+        : entry.input_schema && typeof entry.input_schema === "object" ? entry.input_schema as Record<string, unknown> : {},
+      annotations: entry.annotations && typeof entry.annotations === "object" ? entry.annotations as McpTool["annotations"] : undefined
+    }];
+  }).slice(0, 500);
+}
+
+async function callMetaTool(session: Awaited<ReturnType<typeof createUnrealSession>>, name: string, args: Record<string, unknown>) {
+  const response = await session.post("tools/call", { name, arguments: args });
+  if (!response.result) throw new Error(`Unreal MCP ${name} returned no result.`);
+  const unwrapped = unwrapToolResult(response.result);
+  if (response.result.isError === true) throw new Error(`Unreal MCP ${name} failed: ${JSON.stringify(unwrapped).slice(0, 500)}`);
+  return unwrapped;
+}
+
+async function discoverToolSearchCatalog(session: Awaited<ReturnType<typeof createUnrealSession>>) {
+  const toolsetsResult = await callMetaTool(session, "list_toolsets", {});
+  const toolsets = readToolsets(toolsetsResult);
+  if (!toolsets.length) throw new Error("Unreal tool-search mode returned no readable toolsets.");
+  const relevant = toolsets.filter(item => /actor|level|world|scene|object|editor/i.test(`${item.name} ${item.description}`))
+    .filter(item => !/console|python|script|terminal|file|asset|material|blueprint|animation|render/i.test(`${item.name} ${item.description}`))
+    .slice(0, 16);
+  if (!relevant.length) throw new Error("No safe actor/scene toolsets were found in Unreal's tool-search catalog.");
+  const described = await callMetaTool(session, "describe_toolsets", {
+    toolset_names: relevant.map(item => item.name),
+    include_schemas: true
+  });
+  return { toolsets, tools: readDescribedTools(described) };
+}
+
 export async function discoverUnrealMcp(endpoint = process.env.OMINI_UNREAL_MCP_URL?.trim() || "http://127.0.0.1:8000/mcp"): Promise<UnrealMcpDiscovery> {
   const session = await createUnrealSession(endpoint);
   const toolSearchMode = session.tools.some(tool => ["list_toolsets", "describe_toolsets", "describe_tools", "call_tool"].includes(tool.name));
+  let toolsets: Array<{ name: string; description: string }> | undefined;
+  let tools = session.tools;
+  let note = "Connected. Omini exposes only configured, schema-checked scene operations and requires approval for every change.";
+  if (toolSearchMode) {
+    try {
+      const catalog = await discoverToolSearchCatalog(session);
+      toolsets = catalog.toolsets;
+      tools = catalog.tools;
+      note = `Connected in Epic Tool Search mode. Omini inspected ${toolsets.length} toolsets and ${tools.length} tool schemas; only its three bounded scene operations can be invoked.`;
+    } catch (error) {
+      note = error instanceof Error ? error.message : "Connected, but Epic's tool-search catalog could not be read.";
+    }
+  }
   return {
     connected: true, endpoint,
     serverInfo: (session.initialized.serverInfo as Record<string, unknown>) || {},
     protocolVersion: String(session.initialized.protocolVersion || session.protocolVersion),
-    tools: session.tools, toolCount: session.tools.length, toolSearchMode,
-    note: toolSearchMode
-      ? "Epic tool-search mode is enabled. Omini can discover the meta-tools but does not yet execute through the dynamic tool-search wrapper."
-      : "Connected. Omini exposes only configured, schema-checked scene operations and requires approval for every change."
+    tools, toolCount: tools.length, toolSearchMode, toolsets, note
   };
 }
 
@@ -149,20 +227,46 @@ export async function executeApprovedUnrealOperation(
     if (typeof args.actorName !== "string" || !/^[A-Za-z0-9_ -]{1,48}$/.test(args.actorName)) throw new Error("Enter a valid actor name.");
     if (!Array.isArray(args.location) || args.location.length !== 3 || args.location.some(n => typeof n !== "number" || !Number.isFinite(n) || Math.abs(n) > 10000)) throw new Error("Actor location must contain three bounded finite coordinates.");
   }
-  const toolName = process.env[TOOL_ENV[operation]]?.trim();
-  if (!toolName || toolName.length > 160) throw new Error(`Configure ${TOOL_ENV[operation]} with the exact reviewed Unreal tool name.`);
+  const configuredToolName = process.env[TOOL_ENV[operation]]?.trim();
+  if (configuredToolName && configuredToolName.length > 240) throw new Error("Configured Unreal tool name is too long.");
   const session = await createUnrealSession(endpoint);
-  if (session.tools.some(tool => tool.name === "call_tool")) {
-    throw new Error("Epic Unreal MCP tool-search mode is enabled. Turn off Enable Tool Search in Unreal Editor preferences for this approved direct-tool bridge.");
+  const toolSearchMode = session.tools.some(tool => tool.name === "call_tool");
+  let tool: McpTool | undefined;
+  let result: Record<string, unknown>;
+  if (toolSearchMode) {
+    const catalog = await discoverToolSearchCatalog(session);
+    const candidates = catalog.tools.filter(item => isSafeUnrealToolForOperation(operation, item));
+    tool = configuredToolName
+      ? candidates.find(item => item.name === configuredToolName)
+      : candidates.length === 1 ? candidates[0] : undefined;
+    if (!tool) {
+      const names = candidates.slice(0, 8).map(item => item.name).join(", ");
+      throw new Error(configuredToolName
+        ? `Configured Unreal tool "${configuredToolName}" was not found among safe tools returned by Tool Search.`
+        : candidates.length > 1
+          ? `Tool Search found multiple safe candidates. Set ${TOOL_ENV[operation]} to one exact tool name: ${names}`
+          : "Tool Search found no tool whose name and description match this bounded operation.");
+    }
+    if (tool.inputSchema.type !== "object" || !tool.inputSchema.properties || typeof tool.inputSchema.properties !== "object") {
+      throw new Error("The selected Unreal tool must publish a concrete object input schema.");
+    }
+    validateMcpArguments(args, tool.inputSchema);
+    const lastDot = tool.name.lastIndexOf(".");
+    const toolsetName = lastDot > 0 ? tool.name.slice(0, lastDot) : "";
+    const toolName = lastDot > 0 ? tool.name.slice(lastDot + 1) : tool.name;
+    const callArgs = { ...(toolsetName ? { toolset_name: toolsetName } : {}), tool_name: toolName, arguments: args };
+    result = await callMetaTool(session, "call_tool", callArgs);
+  } else {
+    tool = session.tools.find(item => item.name === configuredToolName);
+    if (!tool) throw new Error(`Configure ${TOOL_ENV[operation]} with the exact reviewed Unreal tool name from tools/list.`);
+    if (!isSafeUnrealToolForOperation(operation, tool)) throw new Error("The configured Unreal tool does not match Omini's safe operation policy.");
+    if (tool.inputSchema.type !== "object" || !tool.inputSchema.properties || typeof tool.inputSchema.properties !== "object") {
+      throw new Error("The configured Unreal tool must publish a concrete object input schema.");
+    }
+    validateMcpArguments(args, tool.inputSchema);
+    const response = await session.post("tools/call", { name: tool.name, arguments: args });
+    if (!response.result) throw new Error("Unreal MCP returned no tool result.");
+    result = response.result;
   }
-  const tool = session.tools.find(item => item.name === toolName);
-  if (!tool) throw new Error(`Configured Unreal tool "${toolName}" was not present in the current editor's tools/list response.`);
-  if (!isSafeUnrealToolForOperation(operation, tool)) throw new Error("The configured Unreal tool does not match Omini's safe operation policy.");
-  if (tool.inputSchema.type !== "object" || !tool.inputSchema.properties || typeof tool.inputSchema.properties !== "object") {
-    throw new Error("The configured Unreal tool must publish a concrete object input schema.");
-  }
-  validateMcpArguments(args, tool.inputSchema);
-  const response = await session.post("tools/call", { name: toolName, arguments: args });
-  if (!response.result) throw new Error("Unreal MCP returned no tool result.");
-  return response.result;
+  return result;
 }
