@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { planUnrealStudioCommand, type UnrealStudioPlan } from "./brain/unrealStudioPlanner";
 import { Box, CheckCircle2, ChevronDown, ChevronUp, CircleAlert, Loader2, PlugZap, RefreshCw, X } from "lucide-react";
 
 const BRIDGE_URL = "http://127.0.0.1:43127";
@@ -10,6 +11,7 @@ type UnrealResult = {
   toolCount?: number;
   tools?: Array<{ name: string; description: string }>;
   note?: string;
+  toolSearchMode?: boolean;
   error?: string;
 };
 
@@ -37,6 +39,9 @@ export function SoftwareStudioPanel({ onClose }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showTools, setShowTools] = useState(false);
+  const [unrealPrompt, setUnrealPrompt] = useState("Inspect the current scene");
+  const [unrealPlan, setUnrealPlan] = useState<UnrealStudioPlan | null>(null);
+  const [unrealExecution, setUnrealExecution] = useState<Record<string, unknown> | null>(null);
 
   const request = async (path: string, method: "GET" | "POST" = "GET", body?: unknown) => {
     if (!token.trim()) throw new Error("Enter the local bridge token first.");
@@ -99,6 +104,25 @@ export function SoftwareStudioPanel({ onClose }: Props) {
 
   const loading = (id: string) => busy === id;
 
+  const planUnrealCommand = () => run("unreal-plan", async () => {
+    const plan = planUnrealStudioCommand(unrealPrompt);
+    setUnrealPlan(plan);
+    setUnrealExecution(null);
+  });
+
+  const executeUnrealCommand = () => run("unreal-execute", async () => {
+    if (!unrealPlan) throw new Error("Create an Omini plan first.");
+    const result = await request("/api/unreal/execute", "POST", {
+      operation: unrealPlan.operation,
+      summary: unrealPlan.summary,
+      arguments: unrealPlan.arguments,
+      approved: unrealPlan.requiresApproval
+    });
+    setUnrealExecution(result as Record<string, unknown>);
+  });
+
+
+
   return (
     <div className="fixed inset-0 z-[100] flex justify-end bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Professional software connections">
       <div className="flex h-full w-full max-w-[520px] flex-col border-l border-white/10 bg-[#101521] shadow-2xl">
@@ -139,7 +163,34 @@ export function SoftwareStudioPanel({ onClose }: Props) {
             </div>}
           </section>
 
-          <section className="rounded-xl border border-white/10 bg-[#151d2b] p-4">
+          
+          <section className="rounded-xl border border-cyan-400/20 bg-[#121c2a] p-4">
+            <div className="text-sm font-semibold text-white">Omini Brain · Unreal command planner</div>
+            <p className="mt-1 text-xs leading-relaxed text-slate-400">Translate a short instruction into a bounded scene operation. The exact action is previewed before it reaches Unreal.</p>
+            <textarea
+              value={unrealPrompt}
+              onChange={(event) => { setUnrealPrompt(event.target.value); setUnrealPlan(null); setUnrealExecution(null); }}
+              rows={2}
+              maxLength={240}
+              placeholder="Inspect the scene, create a point light, or move Actor_Main to 100, 200, 300"
+              className="mt-3 w-full resize-y rounded-lg border border-white/10 bg-[#090e18] px-3 py-2.5 text-xs text-white outline-none placeholder:text-slate-600 focus:border-cyan-400/60"
+            />
+            <button type="button" onClick={planUnrealCommand} disabled={Boolean(busy)} className="mt-2 w-full rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-3 py-2.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-400/20 disabled:opacity-50">
+              {loading("unreal-plan") ? "Planning…" : "Plan command"}
+            </button>
+            {unrealPlan && <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">{unrealPlan.operation}</div>
+              <p className="mt-1 text-xs text-slate-200">{unrealPlan.summary}</p>
+              <pre className="mt-2 max-h-28 overflow-auto whitespace-pre-wrap break-words rounded bg-black/25 p-2 text-[10px] text-slate-400">{JSON.stringify(unrealPlan.arguments, null, 2)}</pre>
+              <button type="button" onClick={executeUnrealCommand} disabled={Boolean(busy) || (unrealPlan.requiresApproval && !unreal?.connected) || Boolean(unreal?.toolSearchMode)} className="mt-3 w-full rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/20 disabled:opacity-40">
+                {loading("unreal-execute") ? "Sending to Unreal…" : unrealPlan.requiresApproval ? "Approve and run this change" : "Run read-only inspection"}
+              </button>
+              {unrealPlan.requiresApproval && <p className="mt-2 text-[10px] text-amber-300/80">Clicking the button approves only this one scene change.</p>}
+              {unrealExecution && <pre className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words rounded bg-black/25 p-2 text-[10px] text-emerald-200">{JSON.stringify(unrealExecution, null, 2)}</pre>}
+            </div>}
+            {unreal?.toolSearchMode && <p className="mt-2 text-[10px] text-amber-300">Epic tool-search mode is enabled. This bridge currently requires direct tools/list schemas; turn off “Enable Tool Search” in Unreal Editor preferences.</p>}
+          </section>
+<section className="rounded-xl border border-white/10 bg-[#151d2b] p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2 text-sm font-semibold text-white"><Box className="h-4 w-4 text-orange-300" /> Blender</div>
@@ -180,7 +231,7 @@ export function SoftwareStudioPanel({ onClose }: Props) {
           {error && <div className="flex items-start gap-2 rounded-lg border border-rose-400/20 bg-rose-400/10 p-3 text-xs text-rose-200"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />{error}</div>}
 
           <div className="rounded-xl border border-cyan-400/15 bg-cyan-400/[0.04] p-3 text-[11px] leading-relaxed text-slate-400">
-            <strong className="text-cyan-200">Local-only security:</strong> Omini binds its bridge to 127.0.0.1, checks the browser origin and bridge token, and does not expose an unauthenticated remote MCP endpoint. Unreal tool discovery is read-only in this stage. Blender accepts only named scene, transform, validation and asset operations; arbitrary Python is not available.
+            <strong className="text-cyan-200">Local-only security:</strong> Omini binds its bridge to 127.0.0.1, checks the browser origin and bridge token, and does not expose an unauthenticated remote MCP endpoint. Unreal accepts only three configured, schema-checked scene operations; every mutation needs a separate approval click. Blender accepts only named scene, transform, validation and asset operations; arbitrary Python is not available.
           </div>
         </div>
       </div>
