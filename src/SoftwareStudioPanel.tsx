@@ -22,6 +22,8 @@ type BlenderResult = {
   objectCount?: number;
   objects?: Array<{ name: string; type: string; location: number[] }>;
   created?: string;
+  imported?: string;
+  exported?: string;
   error?: string;
 };
 
@@ -29,6 +31,7 @@ type Props = { onClose: () => void };
 
 export function SoftwareStudioPanel({ onClose }: Props) {
   const [token, setToken] = useState("");
+  const [assetFilename, setAssetFilename] = useState("omini_asset.glb");
   const [unreal, setUnreal] = useState<UnrealResult | null>(null);
   const [blender, setBlender] = useState<BlenderResult | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -80,6 +83,15 @@ export function SoftwareStudioPanel({ onClose }: Props) {
       primitive: "CUBE",
       name: "Omini_Cube",
       location: [0, 0, 0],
+      approved: true
+    });
+    setBlender((current) => ({ ...current, ...result }));
+  });
+
+  const transferAsset = (operation: "asset.import" | "asset.export") => run(operation, async () => {
+    const result = await request("/api/blender/command", "POST", {
+      operation,
+      filename: assetFilename,
       approved: true
     });
     setBlender((current) => ({ ...current, ...result }));
@@ -146,6 +158,17 @@ export function SoftwareStudioPanel({ onClose }: Props) {
                 <button type="button" onClick={createCube} disabled={Boolean(busy)} className="rounded-lg border border-orange-400/30 bg-orange-400/10 px-2 py-2 text-xs text-orange-200 hover:bg-orange-400/20 disabled:opacity-50">{loading("create") ? "Creating…" : "Create cube"}</button>
               </div>
               <p className="mt-2 text-[10px] leading-relaxed text-slate-500">Create cube modifies the active Blender scene. Clicking it is your approval for this one operation.</p>
+              <div className="mt-3 border-t border-white/10 pt-3">
+                <label htmlFor="omini-glb-name" className="text-[10px] font-semibold text-slate-400">GLB filename (configured Blender folders)</label>
+                <input id="omini-glb-name" value={assetFilename} onChange={(event) => setAssetFilename(event.target.value)} maxLength={68} className="mt-1 w-full rounded-md border border-white/10 bg-[#090e18] px-2 py-2 text-xs text-white outline-none focus:border-orange-400/50" />
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => transferAsset("asset.import")} disabled={Boolean(busy)} className="rounded-lg border border-white/10 bg-white/5 px-2 py-2 text-xs text-slate-200 hover:bg-white/10 disabled:opacity-50">{loading("asset.import") ? "Importing…" : "Import GLB"}</button>
+                  <button type="button" onClick={() => transferAsset("asset.export")} disabled={Boolean(busy)} className="rounded-lg border border-orange-400/30 bg-orange-400/10 px-2 py-2 text-xs text-orange-200 hover:bg-orange-400/20 disabled:opacity-50">{loading("asset.export") ? "Exporting…" : "Export selected"}</button>
+                </div>
+                <p className="mt-2 text-[10px] text-slate-500">These actions modify the scene or write a file in the directories configured in Blender preferences. Each click approves one operation.</p>
+                {blender.imported && <p className="mt-1 text-[10px] text-emerald-300">Imported: {blender.imported}</p>}
+                {blender.exported && <p className="mt-1 text-[10px] text-emerald-300">Exported: {blender.exported}</p>}
+              </div>
               {blender.created && <p className="mt-2 text-xs text-emerald-300">Created: {blender.created}</p>}
               {blender.objects && <div className="mt-3 max-h-40 space-y-1 overflow-auto border-t border-white/10 pt-2">
                 {blender.objects.map((object) => <div key={object.name} className="flex justify-between gap-2 text-[10px] text-slate-300"><span className="truncate">{object.name}</span><span className="text-slate-500">{object.type}</span></div>)}
