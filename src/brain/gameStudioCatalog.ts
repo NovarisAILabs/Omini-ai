@@ -56,7 +56,7 @@ export function selectGameStudioTeam(request: string, engine: StudioEngine = "an
   const max = Number.isFinite(limit) ? Math.max(1, Math.min(20, Math.floor(limit))) : 8;
   const tokens = request.toLowerCase().split(/[^a-z0-9+#]+/).filter((token) => token.length > 2);
   const candidates = GAME_STUDIO_ROLES.filter((role) => role.engine === "any" || engine === "any" || role.engine === engine)
-    .map((role) => ({ role, score: role.keywords.filter((keyword) => tokens.some((token) => keyword.includes(token) || token.includes(keyword))).length }))
+    .map((role) => ({ role, score: role.keywords.filter((keyword) => tokens.some((token) => keyword.includes(token) || token.includes(keyword))).length + (role.engine === engine && engine !== "any" ? 3 : 0) }))
     .sort((a, b) => b.score - a.score || a.role.title.localeCompare(b.role.title));
   const selected = candidates.filter((item) => item.score > 0).slice(0, max).map((item) => item.role);
   const add = (id: string) => {
