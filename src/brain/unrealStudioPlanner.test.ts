@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeAiUnrealDecision, planUnrealStudioCommand, validateUnrealStudioPlan } from "./unrealStudioPlanner.ts";
+import { isActorPresentInSceneContext, normalizeAiUnrealDecision, planUnrealStudioCommand, validateUnrealStudioPlan } from "./unrealStudioPlanner.ts";
 
 test("planner produces a read-only scene inspection", () => {
   const plan = planUnrealStudioCommand("Inspect the current scene");
@@ -53,4 +53,12 @@ test("AI transform decisions require one named actor and bounded XYZ coordinates
 test("AI unsupported decisions fail closed", () => {
   assert.throws(() => normalizeAiUnrealDecision({ operation: "unsupported", clarification: "That action is not supported." }), /not supported/i);
   assert.throws(() => normalizeAiUnrealDecision({ operation: "scene.delete" }), /unsupported Unreal operation/i);
+});
+
+
+test("AI actor selection must match an actor name present in the current scene snapshot", () => {
+  const snapshot = JSON.stringify({ actors: [{ name: "SM_Robot_01" }, { name: "DirectionalLight" }] });
+  assert.equal(isActorPresentInSceneContext("SM_Robot_01", snapshot), true);
+  assert.equal(isActorPresentInSceneContext("Actor_Not_In_Level", snapshot), false);
+  assert.equal(isActorPresentInSceneContext("", snapshot), false);
 });
