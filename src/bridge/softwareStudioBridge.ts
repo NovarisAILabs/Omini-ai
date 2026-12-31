@@ -56,12 +56,18 @@ function createBridgeApp() {
   app.use(express.json({ limit: "32kb" }));
   app.use((req: Request, res: Response, next: NextFunction) => {
     const origin = req.headers.origin;
-    if (!origin || !ALLOWED_ORIGINS.has(origin)) {
+    if (origin && !ALLOWED_ORIGINS.has(origin)) {
       res.status(403).json({ error: "This browser origin is not allowed to use the local Omini bridge." });
       return;
     }
-    res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Vary", "Origin");
+    if (!origin && req.path !== "/mcp/blender" && req.path !== "/health") {
+      res.status(403).json({ error: "A permitted browser origin is required." });
+      return;
+    }
+    if (origin) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+    }
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
     res.setHeader("Access-Control-Allow-Private-Network", "true");
@@ -89,6 +95,93 @@ function createBridgeApp() {
       return;
     }
     next();
+  });
+
+
+  app.use("/mcp", (req: Request, res: Response, next: NextFunction) => {
+    if (!BRIDGE_TOKEN) {
+      res.status(503).json({ error: "Set OMINI_STUDIO_BRIDGE_TOKEN before enabling the Blender MCP endpoint." });
+      return;
+    }
+    const authorization = req.headers.authorization || "";
+    const supplied = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+    if (!safeEqual(supplied, BRIDGE_TOKEN)) {
+      res.status(401).json({ error: "The local bridge token is missing or incorrect." });
+      return;
+    }
+    next();
+  });
+
+  // Omini exposes a small read-only MCP surface for Blender. Mutations remain
+  // in the Studio UI where a human click is the approval boundary.
+  app.post("/mcp/blender", async (req, res) => {
+    const id = req.body?.id;
+    const method = String(req.body?.method || "");
+    const rpcError = (code: number, message: string) => res.json({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
+    if (req.body?.jsonrpc !== "2.0" || typeof method !== "string") {
+      rpcError(-32600, "Invalid JSON-RPC request.");
+      return;
+    }
+    if (method === "notifications/initialized" || method.startsWith("notifications/")) {
+      res.status(202).end();
+      return;
+    }
+    if (method === "initialize") {
+      res.json({
+        jsonrpc: "2.0", id,
+        result: {
+          protocolVersion: "2025-03-26",
+          capabilities: { tools: { listChanged: false } },
+          serverInfo: { name: "omini-blender-safe-mcp", version: "0.1.0" }
+        }
+      });
+      return;
+    }
+    if (method === "tools/list") {
+      res.json({
+        jsonrpc: "2.0", id,
+        result: { tools: [
+          { name: "blender_scene_inspect", description: "Read the active Blender scene and object transforms. Read-only.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+          { name: "blender_mesh_validate", description: "Read basic mesh topology and dimensions for the active or named mesh. Read-only.", inputSchema: { type: "object", properties: { name: { type: "string", maxLength: 64 } }, additionalProperties: false } }
+        ] }
+      });
+      return;
+    }
+    if (method !== "tools/call") {
+      rpcError(-32601, "Method not found.");
+      return;
+    }
+    const name = String(req.body?.params?.name || "");
+    const args = req.body?.params?.arguments && typeof req.body.params.arguments === "object" ? req.body.params.arguments : {};
+    const command = name === "blender_scene_inspect"
+      ? { operation: "scene.inspect" }
+      : name === "blender_mesh_validate"
+        ? { operation: "mesh.validate", ...(typeof args.name === "string" ? { name: args.name } : {}) }
+        : null;
+    if (!command) {
+      rpcError(-32602, "Only the read-only Blender tools listed by this server are available.");
+      return;
+    }
+    if (!BLENDER_TOKEN) {
+      rpcError(-32000, "Set OMINI_BLENDER_BRIDGE_TOKEN and configure the same token in Blender.");
+      return;
+    }
+    try {
+      const response = await fetch(`${BLENDER_ENDPOINT}/v1/command`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Omini-Blender-Token": BLENDER_TOKEN },
+        body: JSON.stringify(command),
+        signal: AbortSignal.timeout(20_000)
+      });
+      const payload = await response.json().catch(() => ({ error: "Blender returned an unreadable response." }));
+      if (!response.ok) {
+        res.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: JSON.stringify(payload) }], isError: true } });
+        return;
+      }
+      res.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: JSON.stringify(payload) }], isError: false } });
+    } catch (error) {
+      res.json({ jsonrpc: "2.0", id, result: { content: [{ type: "text", text: error instanceof Error ? error.message : "Blender MCP tool failed." }], isError: true } });
+    }
   });
 
   app.get("/api/status", (_req, res) => res.json({
