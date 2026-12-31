@@ -60,6 +60,7 @@ import { StudioDrawers } from './components/StudioDrawers';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BrainBuilderPanel } from './components/BrainBuilderPanel';
 import { EditorWorkspace } from './components/EditorWorkspace';
+import { SoftwareStudioPanel } from './components/SoftwareStudioPanel';
 import {
   EMPTY_EDITOR_HISTORY,
   patchGameEntity,
@@ -125,6 +126,7 @@ function OmniverseStudioApp() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [brainOpen, setBrainOpen] = useState(false);
+  const [softwareStudioOpen, setSoftwareStudioOpen] = useState(false);
   const [worldBuilderOpen, setWorldBuilderOpen] = useState(false);
   const [worldPrompt, setWorldPrompt] = useState('A vast arctic frontier with frozen pine forests, an ancient watchtower, a ruined observatory and a hidden settlement');
   const [worldGenerating, setWorldGenerating] = useState(false);
@@ -1399,7 +1401,7 @@ function OmniverseStudioApp() {
           </div>
         </aside>
       </div>
-      {brainOpen && <BrainBuilderPanel onClose={() => setBrainOpen(false)} />}
+      {brainOpen && <BrainBuilderPanel onClose={() => setBrainOpen(false)} />}\n      {softwareStudioOpen && <SoftwareStudioPanel onClose={() => setSoftwareStudioOpen(false)} />}
     </div>
   );
 }
