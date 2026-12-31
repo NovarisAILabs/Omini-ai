@@ -29,6 +29,8 @@ type BlenderResult = {
   error?: string;
 };
 
+type SceneActorSummary = { name: string; className?: string; location?: number[]; componentNames: string[] };
+
 type Props = { onClose: () => void };
 
 export function SoftwareStudioPanel({ onClose }: Props) {
@@ -45,6 +47,8 @@ export function SoftwareStudioPanel({ onClose }: Props) {
   const [plannerProvider, setPlannerProvider] = useState<string | null>(null);
   const [sceneContextPreview, setSceneContextPreview] = useState<string | null>(null);
   const [sceneContextTruncated, setSceneContextTruncated] = useState(false);
+  const [sceneInventory, setSceneInventory] = useState<SceneActorSummary[]>([]);
+  const [sceneInventoryTruncated, setSceneInventoryTruncated] = useState(false);
 
   const request = async (path: string, method: "GET" | "POST" = "GET", body?: unknown) => {
     if (!token.trim()) throw new Error("Enter the local bridge token first.");
@@ -108,12 +112,14 @@ export function SoftwareStudioPanel({ onClose }: Props) {
   const loading = (id: string) => busy === id;
 
   const planUnrealCommand = () => run("unreal-plan", async () => {
-    const response = await request("/api/unreal/plan", "POST", { prompt: unrealPrompt }) as BlenderResult & UnrealResult & { plan?: UnrealStudioPlan; provider?: string; sceneContextPreview?: string; sceneContextTruncated?: boolean };
+    const response = await request("/api/unreal/plan", "POST", { prompt: unrealPrompt }) as BlenderResult & UnrealResult & { plan?: UnrealStudioPlan; provider?: string; sceneContextPreview?: string; sceneContextTruncated?: boolean; sceneInventory?: SceneActorSummary[]; sceneInventoryTruncated?: boolean };
     if (!response.plan) throw new Error(response.error || "Omini Brain did not return a valid plan.");
     setUnrealPlan(response.plan);
     setPlannerProvider(response.provider || "configured AI");
     setSceneContextPreview(response.sceneContextPreview || null);
     setSceneContextTruncated(Boolean(response.sceneContextTruncated));
+    setSceneInventory(Array.isArray(response.sceneInventory) ? response.sceneInventory : []);
+    setSceneInventoryTruncated(Boolean(response.sceneInventoryTruncated));
     setUnrealExecution(null);
   });
 
@@ -176,7 +182,7 @@ export function SoftwareStudioPanel({ onClose }: Props) {
             <p className="mt-1 text-xs leading-relaxed text-slate-400">Omini Brain interprets your instruction with the configured AI provider, then previews one bounded scene operation before it reaches Unreal.</p>
             <textarea
               value={unrealPrompt}
-              onChange={(event) => { setUnrealPrompt(event.target.value); setUnrealPlan(null); setPlannerProvider(null); setSceneContextPreview(null); setSceneContextTruncated(false); setUnrealExecution(null); }}
+              onChange={(event) => { setUnrealPrompt(event.target.value); setUnrealPlan(null); setPlannerProvider(null); setSceneContextPreview(null); setSceneContextTruncated(false); setSceneInventory([]); setSceneInventoryTruncated(false); setUnrealExecution(null); }}
               rows={2}
               maxLength={240}
               placeholder="Inspect the scene, create a point light, or move Actor_Main to 100, 200, 300"
@@ -186,6 +192,17 @@ export function SoftwareStudioPanel({ onClose }: Props) {
               {loading("unreal-plan") ? "Reading scene and planning…" : "Read scene and plan command"}
             </button>
             {!unreal?.connected && <p className="mt-2 text-[10px] text-amber-300/80">Connect to Unreal first. Omini reads the current level before planning.</p>}
+            {sceneContextPreview && <details className="mt-3 rounded-lg border border-emerald-400/20 bg-emerald-400/[0.04] p-3">
+              <summary className="cursor-pointer text-[11px] font-semibold text-emerald-200">Structured actor inventory · {sceneInventory.length} actors{sceneInventoryTruncated ? " (limited to first 100)" : ""}</summary>
+              {sceneInventory.length > 0 ? <div className="mt-2 max-h-48 space-y-2 overflow-auto">
+                {sceneInventory.map((actor) => <div key={actor.name} className="rounded-md bg-black/20 p-2">
+                  <div className="break-all text-[11px] font-semibold text-slate-200">{actor.name}</div>
+                  {actor.className && <div className="mt-0.5 break-all text-[10px] text-slate-400">{actor.className}</div>}
+                  {actor.location && <div className="mt-0.5 text-[10px] tabular-nums text-slate-400">Location: {actor.location.join(", ")}</div>}
+                  {actor.componentNames.length > 0 && <div className="mt-0.5 break-words text-[10px] text-slate-500">Components: {actor.componentNames.join(", ")}</div>}
+                </div>)}
+              </div> : <p className="mt-2 text-[10px] text-slate-500">The current MCP inspection response did not expose actor records in a recognized structured format. The raw snapshot remains available below.</p>}
+            </details>}
             {sceneContextPreview && <details className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3">
               <summary className="cursor-pointer text-[11px] font-semibold text-cyan-200">Live Unreal scene context {sceneContextTruncated ? "(preview truncated)" : "(captured)"}</summary>
               <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words text-[10px] text-slate-400">{sceneContextPreview}</pre>
