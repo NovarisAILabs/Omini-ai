@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.js",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.js && esbuild studio-bridge.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/studio-bridge.js",
     "start": "node dist/server.js",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
@@ -16,7 +16,9 @@
     "test:asset-runtime": "node --import tsx --test src/engine/importedAssetPhysics.test.ts src/engine/assetIntelligence.test.ts src/engine/worldAssetResolver.test.ts src/engine/universalAssetIntelligence.test.ts src/engine/universalAssetRuntime.test.ts src/engine/assetRuntimeValidation.test.ts src/engine/universalAssetPipeline.test.ts src/engine/worldAssetRuntimeAdapters.test.ts",
     "test:asset-physics-suite": "node --import tsx --test src/engine/importedAssetPhysics.test.ts src/engine/assetIntelligence.test.ts src/engine/worldAssetResolver.test.ts src/engine/universalAssetIntelligence.test.ts src/engine/universalAssetRuntime.test.ts src/engine/assetRuntimeValidation.test.ts src/engine/universalAssetPipeline.test.ts src/engine/worldAssetRuntimeAdapters.test.ts",
     "test:asset-intelligence": "node --import tsx --test src/engine/assetIntelligence.test.ts src/engine/universalAssetIntelligence.test.ts src/engine/universalAssetRuntime.test.ts",
-    "test:world-runtime-adapters": "node --import tsx --test src/engine/worldAssetRuntimeAdapters.test.ts src/engine/assetRuntimeValidation.test.ts"
+    "test:world-runtime-adapters": "node --import tsx --test src/engine/worldAssetRuntimeAdapters.test.ts src/engine/assetRuntimeValidation.test.ts",
+    "studio:bridge": "tsx studio-bridge.ts",
+    "start:studio-bridge": "node dist/studio-bridge.js"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
