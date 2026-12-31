@@ -1,4 +1,4 @@
-import type { EntityAnimationTrack, GameBlueprint, GameEntity, TransformKeyframe } from '../lib/studioTypes';
+import type { EntityAnimationTrack, GameBlueprint, TransformKeyframe } from '../lib/studioTypes';
 
 export type AnimatedTransform = Pick<TransformKeyframe, 'position' | 'rotation' | 'scale'>;
 
