@@ -59,6 +59,7 @@ import { WorldViewport } from './components/WorldViewport';
 import { StudioDrawers } from './components/StudioDrawers';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BrainBuilderPanel } from './components/BrainBuilderPanel';
+import { ProductionPlannerPanel } from './components/ProductionPlannerPanel';
 import { EditorWorkspace } from './components/EditorWorkspace';
 import { SoftwareStudioPanel } from './SoftwareStudioPanel';
 import {
@@ -126,6 +127,7 @@ function OmniverseStudioApp() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [brainOpen, setBrainOpen] = useState(false);
+  const [productionPlannerOpen, setProductionPlannerOpen] = useState(false);
   const [softwareStudioOpen, setSoftwareStudioOpen] = useState(false);
   const [worldBuilderOpen, setWorldBuilderOpen] = useState(false);
   const [worldPrompt, setWorldPrompt] = useState('A vast arctic frontier with frozen pine forests, an ancient watchtower, a ruined observatory and a hidden settlement');
@@ -295,11 +297,12 @@ function OmniverseStudioApp() {
     const targetPrompt = (customPrompt ?? prompt).trim();
     if (targetPrompt.length < 3) {
       setErrorMsg('Enter a game scene prompt first.');
-      return;
+      return false;
     }
     setGenerating(true);
     setErrorMsg(null);
     try {
+      setPrompt(targetPrompt);
       const res = await fetch('/api/studio/generate-game', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -319,13 +322,17 @@ function OmniverseStudioApp() {
       setPlayMode(false);
       setResetSignal((s) => s + 1);
       showToast(`Built "${nextBp.gameTitle}" with ${nextBp.entities.length} live 3D entities`);
+      return true;
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Generation failed.');
+      return false;
     } finally {
       setGenerating(false);
     }
   };
   
+  const handleGeneratePrototype = async (prototypePrompt: string) => handleGenerateGame(undefined, prototypePrompt);
+
   const handleGenerateWorld = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const targetPrompt = worldPrompt.trim();
@@ -583,6 +590,9 @@ function OmniverseStudioApp() {
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => setBrainOpen(true)} className="inline-flex items-center gap-2 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-400/20">
             <Sparkles className="h-3.5 w-3.5" /> AI Brain
+          </button>
+          <button type="button" onClick={() => setProductionPlannerOpen(true)} className="inline-flex items-center gap-2 rounded-full border border-violet-400/30 bg-violet-400/10 px-3 py-1.5 text-xs font-semibold text-violet-200 hover:bg-violet-400/20">
+            <Layers className="h-3.5 w-3.5" /> Game Plan
           </button>
           {user ? (
             <button
@@ -1401,7 +1411,8 @@ function OmniverseStudioApp() {
           </div>
         </aside>
       </div>
-      {brainOpen && <BrainBuilderPanel onClose={() => setBrainOpen(false)} />}\n      {softwareStudioOpen && <SoftwareStudioPanel onClose={() => setSoftwareStudioOpen(false)} />}
+      {brainOpen && <BrainBuilderPanel onClose={() => setBrainOpen(false)} />}
+      {productionPlannerOpen && <ProductionPlannerPanel onClose={() => setProductionPlannerOpen(false)} onGeneratePrototype={handleGeneratePrototype} />}\n      {softwareStudioOpen && <SoftwareStudioPanel onClose={() => setSoftwareStudioOpen(false)} />}
     </div>
   );
 }
