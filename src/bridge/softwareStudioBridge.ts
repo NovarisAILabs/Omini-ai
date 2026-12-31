@@ -4,7 +4,7 @@ import http from "node:http";
 import { z } from "zod";
 import { GoogleGenAI } from "@google/genai";
 import { discoverUnrealMcp, executeApprovedUnrealOperation } from "./unrealMcpClient";
-import { isActorPresentInSceneContext, normalizeAiUnrealDecision, validateUnrealStudioPlan } from "../brain/unrealStudioPlanner";
+import { extractUnrealSceneInventory, isActorPresentInSceneContext, normalizeAiUnrealDecision, validateUnrealStudioPlan } from "../brain/unrealStudioPlanner";
 
 const PORT = Number(process.env.OMINI_STUDIO_BRIDGE_PORT) || 43127;
 const BLENDER_ENDPOINT = "http://127.0.0.1:43128";
@@ -270,6 +270,7 @@ function createBridgeApp() {
       const serializedScene = JSON.stringify(rawScene);
       if (!serializedScene || serializedScene === "{}") throw new Error("Unreal returned no scene context. Open a level with actors and check the MCP inspection tool.");
       const sceneContext = serializedScene.slice(0, 12_000);
+      const sceneInventory = extractUnrealSceneInventory(rawScene);
       const decision = await generateUnrealDecision(parsed.data.prompt, sceneContext);
       const plan = normalizeAiUnrealDecision(decision.value);
       if (plan.operation === "scene.transform") {
@@ -279,7 +280,7 @@ function createBridgeApp() {
         }
       }
       if (!validateUnrealStudioPlan(plan)) throw new Error("Omini Brain produced a plan that failed local validation.");
-      res.json({ plan, provider: decision.provider, aiPlanned: true, sceneContextPreview: sceneContext, sceneContextTruncated: serializedScene.length > sceneContext.length });
+      res.json({ plan, provider: decision.provider, aiPlanned: true, sceneContextPreview: sceneContext, sceneContextTruncated: serializedScene.length > sceneContext.length, sceneInventory, sceneActorCount: sceneInventory.length, sceneInventoryTruncated: sceneInventory.length >= 100 });
     } catch (error) {
       res.status(422).json({ error: error instanceof Error ? error.message : "Omini Brain could not plan this Unreal command." });
     }
