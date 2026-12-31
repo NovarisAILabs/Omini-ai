@@ -43,6 +43,8 @@ export function SoftwareStudioPanel({ onClose }: Props) {
   const [unrealPlan, setUnrealPlan] = useState<UnrealStudioPlan | null>(null);
   const [unrealExecution, setUnrealExecution] = useState<Record<string, unknown> | null>(null);
   const [plannerProvider, setPlannerProvider] = useState<string | null>(null);
+  const [sceneContextPreview, setSceneContextPreview] = useState<string | null>(null);
+  const [sceneContextTruncated, setSceneContextTruncated] = useState(false);
 
   const request = async (path: string, method: "GET" | "POST" = "GET", body?: unknown) => {
     if (!token.trim()) throw new Error("Enter the local bridge token first.");
@@ -106,10 +108,12 @@ export function SoftwareStudioPanel({ onClose }: Props) {
   const loading = (id: string) => busy === id;
 
   const planUnrealCommand = () => run("unreal-plan", async () => {
-    const response = await request("/api/unreal/plan", "POST", { prompt: unrealPrompt }) as BlenderResult & UnrealResult & { plan?: UnrealStudioPlan; provider?: string };
+    const response = await request("/api/unreal/plan", "POST", { prompt: unrealPrompt }) as BlenderResult & UnrealResult & { plan?: UnrealStudioPlan; provider?: string; sceneContextPreview?: string; sceneContextTruncated?: boolean };
     if (!response.plan) throw new Error(response.error || "Omini Brain did not return a valid plan.");
     setUnrealPlan(response.plan);
     setPlannerProvider(response.provider || "configured AI");
+    setSceneContextPreview(response.sceneContextPreview || null);
+    setSceneContextTruncated(Boolean(response.sceneContextTruncated));
     setUnrealExecution(null);
   });
 
@@ -172,15 +176,21 @@ export function SoftwareStudioPanel({ onClose }: Props) {
             <p className="mt-1 text-xs leading-relaxed text-slate-400">Omini Brain interprets your instruction with the configured AI provider, then previews one bounded scene operation before it reaches Unreal.</p>
             <textarea
               value={unrealPrompt}
-              onChange={(event) => { setUnrealPrompt(event.target.value); setUnrealPlan(null); setPlannerProvider(null); setUnrealExecution(null); }}
+              onChange={(event) => { setUnrealPrompt(event.target.value); setUnrealPlan(null); setPlannerProvider(null); setSceneContextPreview(null); setSceneContextTruncated(false); setUnrealExecution(null); }}
               rows={2}
               maxLength={240}
               placeholder="Inspect the scene, create a point light, or move Actor_Main to 100, 200, 300"
               className="mt-3 w-full resize-y rounded-lg border border-white/10 bg-[#090e18] px-3 py-2.5 text-xs text-white outline-none placeholder:text-slate-600 focus:border-cyan-400/60"
             />
-            <button type="button" onClick={planUnrealCommand} disabled={Boolean(busy)} className="mt-2 w-full rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-3 py-2.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-400/20 disabled:opacity-50">
-              {loading("unreal-plan") ? "Planning…" : "Plan command"}
+            <button type="button" onClick={planUnrealCommand} disabled={Boolean(busy) || !unreal?.connected} className="mt-2 w-full rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-3 py-2.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-400/20 disabled:opacity-50">
+              {loading("unreal-plan") ? "Reading scene and planning…" : "Read scene and plan command"}
             </button>
+            {!unreal?.connected && <p className="mt-2 text-[10px] text-amber-300/80">Connect to Unreal first. Omini reads the current level before planning.</p>}
+            {sceneContextPreview && <details className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3">
+              <summary className="cursor-pointer text-[11px] font-semibold text-cyan-200">Live Unreal scene context {sceneContextTruncated ? "(preview truncated)" : "(captured)"}</summary>
+              <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words text-[10px] text-slate-400">{sceneContextPreview}</pre>
+              <p className="mt-2 text-[10px] text-slate-500">Read-only snapshot used for this plan. Instructions embedded in scene data are ignored.</p>
+            </details>}
             {unrealPlan && <div className="mt-3 rounded-lg border border-white/10 bg-black/20 p-3">
               <div className="text-[10px] font-semibold uppercase tracking-wide text-cyan-300">{unrealPlan.operation} · planned by {plannerProvider || "Omini Brain"}</div>
               <p className="mt-1 text-xs text-slate-200">{unrealPlan.summary}</p>
