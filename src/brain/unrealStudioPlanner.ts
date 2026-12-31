@@ -106,9 +106,8 @@ export function normalizeAiUnrealDecision(value: unknown): UnrealStudioPlan {
 
 
 export function isActorPresentInSceneContext(actorName: string, sceneContext: string): boolean {
-  const candidate = actorName.trim().toLocaleLowerCase();
+  const candidate = actorName.trim();
   if (!candidate) return false;
-  const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/g, "\\  const candidate = actorName.trim().toLocaleLowerCase();
-  return candidate.length > 0 && sceneContext.toLocaleLowerCase().includes(candidate);");
+  const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(^|[^a-z0-9_])${escaped}(?=$|[^a-z0-9_])`, "i").test(sceneContext);
 }
