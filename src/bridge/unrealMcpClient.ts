@@ -280,7 +280,6 @@ export async function executeApprovedUnrealOperation(
     if (tool.inputSchema.type !== "object" || !tool.inputSchema.properties || typeof tool.inputSchema.properties !== "object") {
       throw new Error("The selected Unreal tool must publish a concrete object input schema.");
     }
-    validateMcpArguments(args, tool.inputSchema);
     const mappedArgs = mapOperationArguments(operation, args, tool.inputSchema);
     const lastDot = tool.name.lastIndexOf(".");
     const toolsetName = tool.toolsetName || (lastDot > 0 ? tool.name.slice(0, lastDot) : "");
