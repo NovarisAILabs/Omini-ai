@@ -60,7 +60,7 @@ import { StudioDrawers } from './components/StudioDrawers';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BrainBuilderPanel } from './components/BrainBuilderPanel';
 import { EditorWorkspace } from './components/EditorWorkspace';
-import { SoftwareStudioPanel } from './components/SoftwareStudioPanel';
+import { SoftwareStudioPanel } from './SoftwareStudioPanel';
 import {
   EMPTY_EDITOR_HISTORY,
   patchGameEntity,
