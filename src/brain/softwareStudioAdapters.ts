@@ -97,13 +97,17 @@ export function isLoopbackStudioEndpoint(value: string): boolean {
 export function authorizeStudioOperation(
   config: StudioConnectionConfig,
   operation: StudioOperation,
-  toolName: string
+  canonicalActionId: string
 ): StudioAuthorization {
   if (!config.userEnabled) return { allowed: false, reason: "disabled" };
   if (!isLoopbackStudioEndpoint(config.endpoint)) return { allowed: false, reason: "non-local-endpoint" };
   const adapter = SOFTWARE_STUDIO_ADAPTERS[config.software];
   if (!adapter.allowedOperations.includes(operation)) return { allowed: false, reason: "operation-not-allowlisted" };
-  const normalized = toolName.toLowerCase().replace(/[^a-z0-9_]/g, "_");
+  // Only Omini-owned canonical action IDs may cross this boundary. The host
+  // maps these IDs to discovered upstream MCP tool names; model-supplied raw
+  // tool names are never accepted here.
+  if (canonicalActionId !== operation) return { allowed: false, reason: "blocked-tool" };
+  const normalized = canonicalActionId.toLowerCase().replace(/[^a-z0-9_.]/g, "_");
   if (adapter.blockedToolPatterns.some(pattern => normalized.includes(pattern))) {
     return { allowed: false, reason: "blocked-tool" };
   }
