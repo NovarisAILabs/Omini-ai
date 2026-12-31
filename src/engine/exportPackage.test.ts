@@ -19,7 +19,7 @@ test('tampered project data fails integrity verification', () => {
 
 test('unsupported versions and duplicate asset IDs are rejected', () => {
   const pkg = createOminiProjectPackage(DEFAULT_CYBERPUNK_GAME, []);
-  assert.throws(() => parseOminiProjectPackage(JSON.stringify({ ...pkg, version: 2 })), /Unsupported/);
+  assert.throws(() => parseOminiProjectPackage(JSON.stringify({ ...pkg, version: 3 })), /Unsupported/);
   const duplicate = createOminiProjectPackage(DEFAULT_CYBERPUNK_GAME, [{ id: 'x', name: 'A' }, { id: 'x', name: 'B' }]);
   assert.throws(() => parseOminiProjectPackage(JSON.stringify(duplicate)), /duplicate asset/);
 });
