@@ -70,13 +70,13 @@ test("structured Unreal inventory extracts actor names, classes, transforms and 
   const inventory = extractUnrealSceneInventory({
     content: [{ type: "text", text: JSON.stringify({ result: { actors: [
       { name: "SM_Robot_01", class_name: "StaticMeshActor", location: [10, 20, 30], components: [{ name: "StaticMeshComponent0" }, { name: "Collision" }] },
-      { name: "DirectionalLight", className: "DirectionalLight" },
+      { name: "DirectionalLight", className: "DirectionalLight", actor: true },
       { name: "NotAnActor", note: "plain metadata only" }
     ] } }) }]
   });
   assert.deepEqual(inventory, [
-    { name: "SM_Robot_01", className: "StaticMeshActor", location: [10, 20, 30], componentNames: ["StaticMeshComponent0", "Collision"] },
-    { name: "DirectionalLight", className: "DirectionalLight", componentNames: [] }
+    { name: "SM_Robot_01", className: "StaticMeshActor", location: [10, 20, 30], attachedActorNames: [], componentNames: ["StaticMeshComponent0", "Collision"], components: [{ name: "StaticMeshComponent0" }, { name: "Collision" }] },
+    { name: "DirectionalLight", className: "DirectionalLight", attachedActorNames: [], componentNames: [], components: [] }
   ]);
 });
 
@@ -86,4 +86,32 @@ test("structured Unreal inventory bounds output and ignores malformed or non-fin
   const inventory = extractUnrealSceneInventory({ actors });
   assert.equal(inventory.length, 100);
   assert.equal(inventory[0].location, undefined);
+  assert.deepEqual(inventory[0].attachedActorNames, []);
+  assert.deepEqual(inventory[0].components, []);
+});
+
+
+test("structured Unreal inventory captures actor parent, attached children and component detail", async () => {
+  const { extractUnrealSceneInventory } = await import("./unrealStudioPlanner.ts");
+  const inventory = extractUnrealSceneInventory({ actors: [{
+    name: "BP_Robot",
+    actor_class: "BlueprintActor",
+    parent_actor: { name: "BP_RobotRoot" },
+    attached_actors: [{ name: "CameraActor" }, "WeaponSocketActor"],
+    components: [
+      { name: "RootComponent", class_name: "SceneComponent", relative_location: [0, 0, 0] },
+      { component_name: "Mesh", type: "StaticMeshComponent", relative_transform: { location: [1, 2, 3] } }
+    ]
+  }] });
+  assert.deepEqual(inventory, [{
+    name: "BP_Robot",
+    className: "BlueprintActor",
+    parentName: "BP_RobotRoot",
+    attachedActorNames: ["CameraActor", "WeaponSocketActor"],
+    componentNames: ["RootComponent", "Mesh"],
+    components: [
+      { name: "RootComponent", className: "SceneComponent", relativeLocation: [0, 0, 0] },
+      { name: "Mesh", className: "StaticMeshComponent", relativeLocation: [1, 2, 3] }
+    ]
+  }]);
 });
