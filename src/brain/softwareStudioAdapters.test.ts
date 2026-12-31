@@ -25,10 +25,10 @@ test("only loopback HTTP endpoints are accepted", () => {
 
 test("mutations require approval and disabled bridges cannot be used", () => {
   const config = { software: "unreal" as const, endpoint: "http://127.0.0.1:8000/mcp", userEnabled: true };
-  assert.deepEqual(authorizeStudioOperation(config, "scene.inspect", "actor_list"), {
+  assert.deepEqual(authorizeStudioOperation(config, "scene.inspect", "scene.inspect"), {
     allowed: true, requiresApproval: false, endpoint: config.endpoint
   });
-  const edit = authorizeStudioOperation(config, "blueprint.edit", "blueprint_update");
+  const edit = authorizeStudioOperation(config, "blueprint.edit", "blueprint.edit");
   assert.equal(edit.allowed, true);
   if (edit.allowed) assert.equal(edit.requiresApproval, true);
   assert.deepEqual(authorizeStudioOperation({ ...config, userEnabled: false }, "scene.inspect", "actor_list"), {
@@ -41,10 +41,10 @@ test("arbitrary code and non-allowlisted actions are rejected", () => {
   assert.deepEqual(authorizeStudioOperation(config, "scene.inspect", "execute_python_script"), {
     allowed: false, reason: "blocked-tool"
   });
-  assert.deepEqual(authorizeStudioOperation(config, "blueprint.edit", "edit_blueprint"), {
+  assert.deepEqual(authorizeStudioOperation(config, "blueprint.edit", "blueprint.edit"), {
     allowed: false, reason: "operation-not-allowlisted"
   });
-  assert.deepEqual(authorizeStudioOperation({ ...config, endpoint: "http://10.0.0.2:8000/mcp" }, "scene.inspect", "list_scene"), {
+  assert.deepEqual(authorizeStudioOperation({ ...config, endpoint: "http://10.0.0.2:8000/mcp" }, "scene.inspect", "scene.inspect"), {
     allowed: false, reason: "non-local-endpoint"
   });
 });
