@@ -28,7 +28,9 @@ test("mutations require approval and disabled bridges cannot be used", () => {
   assert.deepEqual(authorizeStudioOperation(config, "scene.inspect", "actor_list"), {
     allowed: true, requiresApproval: false, endpoint: config.endpoint
   });
-  assert.equal(authorizeStudioOperation(config, "blueprint.edit", "blueprint_update").requiresApproval, true);
+  const edit = authorizeStudioOperation(config, "blueprint.edit", "blueprint_update");
+  assert.equal(edit.allowed, true);
+  if (edit.allowed) assert.equal(edit.requiresApproval, true);
   assert.deepEqual(authorizeStudioOperation({ ...config, userEnabled: false }, "scene.inspect", "actor_list"), {
     allowed: false, reason: "disabled"
   });
