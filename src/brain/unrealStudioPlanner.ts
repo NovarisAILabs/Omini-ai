@@ -92,7 +92,7 @@ export function normalizeAiUnrealDecision(value: unknown): UnrealStudioPlan {
     const location = decision.location;
     if (!/^[A-Za-z0-9_ -]{1,48}$/.test(actorName)) throw new Error("Omini Brain needs one clear actor name before it can prepare a move.");
     if (!Array.isArray(location) || location.length !== 3 || location.some(n => typeof n !== "number" || !Number.isFinite(n) || Math.abs(n) > 10000)) {
-      throw new Error("Omini Brain returned invalid coordinates. Use three finite XYZ values between -10000 and 10000.");
+      throw new Error("Omini Brain returned coordinates outside the bounded finite XYZ range of -10000 to 10000.");
     }
     return {
       operation,
@@ -188,7 +188,7 @@ export function extractUnrealSceneInventory(value: unknown): UnrealSceneActorSum
     const parentName = readName(record.parent) || readName(record.parent_actor) || readName(record.attach_parent) || readName(record.parentActor);
     const attachmentsRaw = Array.isArray(record.attached_actors) ? record.attached_actors : Array.isArray(record.children) ? record.children : Array.isArray(record.attachments) ? record.attachments : [];
     const attachedActorNames = [...new Set(attachmentsRaw.slice(0, 30).map(readName).filter((v): v is string => Boolean(v)))];
-    const looksLikeActor = Boolean(name && (record.actor === true || record.is_actor === true || record.actor_name || record.actor_class || record.attached_actors || record.parent_actor || record.attach_parent || Array.isArray(record.components) || location));
+    const looksLikeActor = Boolean(name && ((typeof className === "string" && /actor/i.test(className)) || record.actor === true || record.is_actor === true || record.actor_name || record.actor_class || record.attached_actors || record.parent_actor || record.attach_parent || Array.isArray(record.components) || location));
     if (looksLikeActor && name && !seen.has(name.toLowerCase())) {
       seen.add(name.toLowerCase());
       actors.push({
