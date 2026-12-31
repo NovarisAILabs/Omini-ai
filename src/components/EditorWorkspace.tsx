@@ -3,6 +3,7 @@ import { Box, Copy, FolderOpen, Layers, Search, Trash2, X } from 'lucide-react';
 import type { GameEntity, GameBlueprint } from '../lib/studioTypes';
 import type { ImportedGlbAsset } from '../lib/types';
 import type { EditableEntityPatch, TerrainBrushMode } from '../engine/editorModel';
+import type { TransformKeyframe } from '../lib/studioTypes';
 
 type EditorTransformMode = 'translate' | 'rotate' | 'scale';
 
@@ -22,6 +23,14 @@ interface EditorWorkspaceProps {
   onTerrainBrushRadiusChange: (value: number) => void;
   onTerrainBrushStrengthChange: (value: number) => void;
   onTerrainBrushModeChange: (mode: TerrainBrushMode | null) => void;
+  animationTime: number;
+  animationDuration: number;
+  animationPlaying: boolean;
+  selectedTrackKeyframes: TransformKeyframe[];
+  onAnimationTimeChange: (time: number) => void;
+  onToggleAnimationPlayback: () => void;
+  onAddKeyframe: () => void;
+  onRemoveKeyframe: (id: string) => void;
   onImport: () => void;
   onClose: () => void;
 }
@@ -128,6 +137,27 @@ export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
           </div>
         </aside>
       </div>
+      <footer className="shrink-0 border-t border-violet-400/20 bg-[#101625] p-3">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-violet-200">Animation timeline <span className="ml-2 font-normal normal-case text-slate-500">Transform keyframes · {selected?.name ?? 'Select an object'}</span></div>
+          <div className="flex gap-1.5">
+            <button type="button" onClick={onToggleAnimationPlayback} className="rounded-md border border-violet-300/25 bg-violet-500/10 px-3 py-1.5 text-[11px] font-semibold text-violet-100">{animationPlaying ? 'Pause' : 'Play'}</button>
+            <button type="button" disabled={!selected || selected.type === 'player'} onClick={onAddKeyframe} className="rounded-md border border-cyan-300/25 bg-cyan-500/10 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 disabled:opacity-40">+ Add keyframe</button>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="w-12 shrink-0 font-mono text-[10px] text-slate-300">{animationTime.toFixed(2)}s</span>
+          <input aria-label="Animation playhead" type="range" min="0" max={animationDuration} step="0.01" value={animationTime} onChange={(event) => onAnimationTimeChange(Number(event.target.value))} className="min-w-0 flex-1 accent-violet-400" />
+          <span className="w-10 shrink-0 text-right font-mono text-[10px] text-slate-500">{animationDuration}s</span>
+        </div>
+        <div className="mt-2 flex max-h-16 flex-wrap gap-1.5 overflow-y-auto">
+          {selectedTrackKeyframes.map((frame) => <div key={frame.id} className="flex items-center gap-1 rounded border border-violet-300/20 bg-violet-500/[.08] px-2 py-1">
+            <button type="button" onClick={() => onAnimationTimeChange(frame.time)} className="font-mono text-[10px] text-violet-100">{frame.time.toFixed(2)}s ◆</button>
+            <button type="button" aria-label={`Delete keyframe at ${frame.time.toFixed(2)} seconds`} onClick={() => onRemoveKeyframe(frame.id)} className="text-[10px] text-slate-500 hover:text-rose-300">×</button>
+          </div>)}
+          {selectedTrackKeyframes.length === 0 && <span className="text-[10px] text-slate-500">Move the playhead, position / rotate / scale the selected object, then add a keyframe. Playback interpolates between keys.</span>}
+        </div>
+      </footer>
     </section>
   );
 };
