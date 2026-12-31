@@ -45,7 +45,6 @@ export interface StudioProductionPlan {
 
 const clampText = (value: string, max: number) => value.trim().slice(0, max);
 const has = (text: string, words: string[]) => words.some((word) => text.includes(word));
-const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
 
 function inferGenre(prompt: string): string {
   const p = prompt.toLowerCase();
