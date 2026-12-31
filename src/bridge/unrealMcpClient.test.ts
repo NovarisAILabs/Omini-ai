@@ -117,3 +117,26 @@ test("Unreal Tool Search discovers a safe tool and invokes it through call_tool"
     else process.env.OMINI_UNREAL_CREATE_TOOL = originalOverride;
   }
 });
+
+
+test("Direct-mode Unreal scene inspection fails closed when MCP marks the tool result as an error", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalName = process.env.OMINI_UNREAL_INSPECT_TOOL;
+  process.env.OMINI_UNREAL_INSPECT_TOOL = "ActorTool.ListActors";
+  globalThis.fetch = async (_input, init) => {
+    const body = JSON.parse(String(init?.body || "{}")) as { method: string };
+    const json = (result: Record<string, unknown>) => new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200, headers: { "Content-Type": "application/json" } });
+    if (body.method === "initialize") return json({ protocolVersion: "2025-03-26", serverInfo: { name: "unreal-mcp" } });
+    if (body.method === "notifications/initialized") return new Response(null, { status: 202 });
+    if (body.method === "tools/list") return json({ tools: [{ name: "ActorTool.ListActors", description: "List actors in the current level.", inputSchema: { type: "object", properties: {} } }] });
+    if (body.method === "tools/call") return json({ isError: true, content: [{ type: "text", text: "Editor inspection unavailable." }] });
+    throw new Error("Unexpected mocked MCP request.");
+  };
+  try {
+    await assert.rejects(executeApprovedUnrealOperation("scene.inspect", {}, false), /inspection failed/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalName === undefined) delete process.env.OMINI_UNREAL_INSPECT_TOOL;
+    else process.env.OMINI_UNREAL_INSPECT_TOOL = originalName;
+  }
+});
