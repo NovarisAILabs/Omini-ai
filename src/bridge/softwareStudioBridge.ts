@@ -35,7 +35,9 @@ const BlenderCommandSchema = z.discriminatedUnion("operation", [
     scale: z.tuple([z.number().min(0.01).max(100), z.number().min(0.01).max(100), z.number().min(0.01).max(100)]).optional(),
     approved: z.literal(true)
   }),
-  z.object({ operation: z.literal("mesh.validate"), name: z.string().trim().min(1).max(64).optional() })
+  z.object({ operation: z.literal("mesh.validate"), name: z.string().trim().min(1).max(64).optional() }),
+  z.object({ operation: z.literal("asset.export"), filename: z.string().regex(/^[A-Za-z0-9_-]{1,64}\\.glb$/i), approved: z.literal(true) }),
+  z.object({ operation: z.literal("asset.import"), filename: z.string().regex(/^[A-Za-z0-9_-]{1,64}\\.glb$/i), approved: z.literal(true) })
 ]);
 
 function safeEqual(left: string, right: string): boolean {
