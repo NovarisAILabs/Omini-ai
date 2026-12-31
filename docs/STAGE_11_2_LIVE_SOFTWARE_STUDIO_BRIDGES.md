@@ -20,7 +20,7 @@ Run a separate Node process on the desktop that hosts the software applications:
 - Executes only the exact tool names configured by `OMINI_UNREAL_INSPECT_TOOL`, `OMINI_UNREAL_CREATE_TOOL`, and `OMINI_UNREAL_TRANSFORM_TOOL`.
 - Validates the configured tool's discovered JSON schema before calling it. The bridge never accepts a model-supplied raw tool name.
 - Mutations require a separate approval click in the panel. Arbitrary console, shell, Python, file, delete, and unrestricted tool execution are not exposed.
-- Current direct-tool mode only: if Epic's tool-search meta-tools are enabled, the panel explains that execution is disabled. Turn off **Enable Tool Search** in Unreal Editor preferences for this first approved-operation adapter.
+- Supports Epic Tool Search mode: Omini calls `list_toolsets`, reads a limited set of actor/scene toolsets with `describe_toolsets(include_schemas: true)`, applies its operation allowlist, validates the live schema, and invokes only the matching tool through `call_tool`. Direct `tools/list` mode remains supported too.
 
 Unreal setup:
 1. Open the project in Unreal Editor.
@@ -64,14 +64,14 @@ npm run dev
 npm run studio:bridge
 ```
 
-Open the app from an allowed origin and select **3D Software** in the Game Studio header. Paste the bridge token into the panel, then connect Unreal or detect Blender. Before using Unreal actions, map the three environment variables to exact tool names discovered from that editor. The selected tools must have schemas matching the documented fixed argument shapes; do not map them to console, scripting, delete, save, or other broad tools.
+Open the app from an allowed origin and select **3D Software** in the Game Studio header. Paste the bridge token into the panel, then connect Unreal or detect Blender. In Tool Search mode, Omini discovers candidate actor/scene tools automatically. If more than one safe candidate matches an operation, set the corresponding `OMINI_UNREAL_*_TOOL` variable to the exact qualified tool name shown in the panel. Direct-list mode still requires those variables. The selected tool must have a compatible schema; Omini refuses unsupported required fields rather than guessing. Never map an operation to console, scripting, delete, save, or other broad tools.
 
 ## Validation and known limits
 
 - Automated transport parsing, loopback-policy, and bounded command-planner tests are included in `npm test`.
 - GitHub Actions is not configured for this branch at the time this stage was authored; tests and builds must still be run in a local checkout.
 - The Unreal connection and operation mappings have not been verified against an installed editor in this environment. Tool names and schemas differ by enabled toolsets; configure only exact, reviewed tools whose input schema matches the fixed operation contract.
-- Epic's current Unreal MCP documentation says tool-search mode is enabled by default. This first execution adapter deliberately requires direct tool listing; disable **Enable Tool Search** in Editor Preferences → Agentic Workflows → Model Context Protocol. Dynamic tool-search invocation is a later integration step.
+- Epic Tool Search is enabled by default. Omini supports the documented `list_toolsets`, `describe_toolsets`, and `call_tool` flow. Unreal MCP is experimental and tool schemas vary by engine version and enabled plugins; incompatible schemas fail closed. Live editor testing is still required.
 - The Blender add-on has not been executed inside Blender here. Install it and test on a disposable project before using important work.
 - Blender's official experimental MCP server warns that its default integration can execute generated Python without protective guards. Omini therefore uses its own limited add-on instead of enabling unrestricted code execution.
 - The local bridge requires the desktop Node process, Blender add-on and/or Unreal editor to be running on the same computer as the bridge.
@@ -84,7 +84,7 @@ Open the app from an allowed origin and select **3D Software** in the Game Studi
 - Separate Blender add-on token.
 - Named operation allowlists and Zod request validation.
 - No model-supplied arbitrary upstream Unreal tool invocation; only three Omini-owned operation IDs and exact locally configured tool names.
-- JSON-schema validation against the live Unreal tool schema before each call.
+- JSON-schema validation against the live Unreal tool schema before each call, including Tool Search results.
 - Human-click approval for every Unreal scene mutation and Blender mutation in the panel.
 - Asset paths are confined to configured directories and GLB imports are limited to 100 MB.
 
