@@ -60,5 +60,6 @@ test("AI actor selection must match an actor name present in the current scene s
   const snapshot = JSON.stringify({ actors: [{ name: "SM_Robot_01" }, { name: "DirectionalLight" }] });
   assert.equal(isActorPresentInSceneContext("SM_Robot_01", snapshot), true);
   assert.equal(isActorPresentInSceneContext("Actor_Not_In_Level", snapshot), false);
+  assert.equal(isActorPresentInSceneContext("SM_Robot_01", JSON.stringify({ actors: [{ name: "SM_Robot_010" }] })), false);
   assert.equal(isActorPresentInSceneContext("", snapshot), false);
 });
