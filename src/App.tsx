@@ -54,6 +54,7 @@ import { DEFAULT_CYBERPUNK_GAME, PROMPT_IDEAS } from './lib/defaultCyberpunkGame
 import { downloadStandaloneGame } from './lib/exportGame';
 import { parsePreviewProject, PREVIEW_SAVE_KEY, serializePreviewProject } from './engine/previewProject';
 import { gameAudio } from './engine/audioEngine';
+import { removeEntityKeyframe, setEntityKeyframe } from './engine/animationTimeline';
 import { StudioViewport } from './components/StudioViewport';
 import { WorldViewport } from './components/WorldViewport';
 import { StudioDrawers } from './components/StudioDrawers';
@@ -141,6 +142,27 @@ function OmniverseStudioApp() {
   const [viewportTool, setViewportTool] = useState<ViewportTool>('orbit');
   const [drawer, setDrawer] = useState<StudioDrawer>('none');
   const [resetSignal, setResetSignal] = useState(0);
+  const [animationTime, setAnimationTime] = useState(0);
+  const [animationPlaying, setAnimationPlaying] = useState(false);
+  const animationDuration = 10;
+  const selectedTrackKeyframes = useMemo(() => blueprint.animationTracks?.find((track) => track.entityId === selectedEntityId)?.keyframes ?? [], [blueprint.animationTracks, selectedEntityId]);
+
+  useEffect(() => {
+    if (!animationPlaying) return;
+    let frameId = 0;
+    let previous = performance.now();
+    const tick = (now: number) => {
+      const delta = Math.min(0.1, Math.max(0, (now - previous) / 1000));
+      previous = now;
+      setAnimationTime((time) => {
+        const next = time + delta;
+        return next >= animationDuration ? 0 : next;
+      });
+      frameId = requestAnimationFrame(tick);
+    };
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+  }, [animationPlaying, animationDuration]);
 
   // Live Real-Time Inspector Sliders
   const [lightingPct, setLightingPct] = useState(84);
@@ -462,6 +484,26 @@ function OmniverseStudioApp() {
       setLogs(buildLogsFromBlueprint(next));
       return next;
     });
+  };
+
+  const handleAddAnimationKeyframe = () => {
+    if (!selectedEntityId) return;
+    try {
+      const next = setEntityKeyframe(blueprint, selectedEntityId, animationTime, `key-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`);
+      setEditorHistory((history) => pushEditorHistory(history, blueprint));
+      setBlueprint(next);
+      showToast(`Keyframe saved at ${animationTime.toFixed(2)}s.`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not add animation keyframe.');
+    }
+  };
+
+  const handleRemoveAnimationKeyframe = (keyframeId: string) => {
+    if (!selectedEntityId) return;
+    const next = removeEntityKeyframe(blueprint, selectedEntityId, keyframeId);
+    if (next === blueprint) return;
+    setEditorHistory((history) => pushEditorHistory(history, blueprint));
+    setBlueprint(next);
   };
 
   const handleEditorPatch = (id: string, patch: EditableEntityPatch) => {
@@ -1006,6 +1048,7 @@ function OmniverseStudioApp() {
             onTerrainStrokeStart={handleTerrainStrokeStart}
             onTerrainSculpt={handleTerrainSculpt}
             onEntityTransform={handleEditorPatch}
+            animationTime={animationTime}
           />
           )}
 
@@ -1026,6 +1069,14 @@ function OmniverseStudioApp() {
               onTerrainBrushRadiusChange={setTerrainBrushRadius}
               onTerrainBrushStrengthChange={setTerrainBrushStrength}
               onTerrainBrushModeChange={setTerrainBrushMode}
+              animationTime={animationTime}
+              animationDuration={animationDuration}
+              animationPlaying={animationPlaying}
+              selectedTrackKeyframes={selectedTrackKeyframes}
+              onAnimationTimeChange={setAnimationTime}
+              onToggleAnimationPlayback={() => setAnimationPlaying((playing) => !playing)}
+              onAddKeyframe={handleAddAnimationKeyframe}
+              onRemoveKeyframe={handleRemoveAnimationKeyframe}
               onImport={() => glbInputRef.current?.click()}
               onClose={() => setEditorOpen(false)}
             />
