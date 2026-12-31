@@ -1,4 +1,5 @@
 import type { GameBlueprint } from '../lib/studioTypes';
+import { validateAnimationTracks } from './animationTimeline';
 
 export const PREVIEW_SAVE_VERSION = 1;
 export const PREVIEW_SAVE_KEY = 'omini.preview-project.v1';
@@ -34,7 +35,7 @@ export function validatePreviewBlueprint(value: unknown): value is GameBlueprint
   if (!Array.isArray(bp.sketchfabSearchQueries) || !Array.isArray(bp.freesoundSearchQueries)) return false;
   if (!bp.hud || !Number.isFinite(bp.hud.hp) || !Number.isFinite(bp.hud.shield) || typeof bp.hud.ammo !== 'string') return false;
   const ids = new Set<string>();
-  return bp.entities.every((entity) => {
+  const validEntities = bp.entities.every((entity) => {
     if (!entity || typeof entity.id !== 'string' || !entity.id || ids.has(entity.id)) return false;
     ids.add(entity.id);
     return typeof entity.name === 'string' &&
@@ -44,6 +45,9 @@ export function validatePreviewBlueprint(value: unknown): value is GameBlueprint
       Array.isArray(entity.position) && entity.position.length === 3 && entity.position.every(Number.isFinite) &&
       Array.isArray(entity.scale) && entity.scale.length === 3 && entity.scale.every(Number.isFinite);
   });
+  if (!validEntities) return false;
+  try { validateAnimationTracks(bp as GameBlueprint); } catch { return false; }
+  return true;
 }
 
 export function serializePreviewProject(blueprint: GameBlueprint, savedAt = new Date().toISOString()): string {
