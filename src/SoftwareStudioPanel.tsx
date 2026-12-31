@@ -188,7 +188,7 @@ export function SoftwareStudioPanel({ onClose }: Props) {
               {unrealPlan.requiresApproval && <p className="mt-2 text-[10px] text-amber-300/80">Clicking the button approves only this one scene change.</p>}
               {unrealExecution && <pre className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words rounded bg-black/25 p-2 text-[10px] text-emerald-200">{JSON.stringify(unrealExecution, null, 2)}</pre>}
             </div>}
-            {unreal?.toolSearchMode && <p className="mt-2 text-[10px] text-amber-300">Epic tool-search mode is enabled. This bridge currently requires direct tools/list schemas; turn off “Enable Tool Search” in Unreal Editor preferences.</p>}
+            {unreal?.toolSearchMode && <p className="mt-2 text-[10px] text-amber-300">Epic Tool Search is active. Omini can discover toolsets and schemas in this mode; execution remains limited to the approved scene operations.</p>}
           </section>
 <section className="rounded-xl border border-white/10 bg-[#151d2b] p-4">
             <div className="flex items-start justify-between gap-3">
