@@ -151,13 +151,19 @@ function OmniverseStudioApp() {
     if (!animationPlaying) return;
     let frameId = 0;
     let previous = performance.now();
+    let accumulated = 0;
     const tick = (now: number) => {
       const delta = Math.min(0.1, Math.max(0, (now - previous) / 1000));
       previous = now;
-      setAnimationTime((time) => {
-        const next = time + delta;
-        return next >= animationDuration ? 0 : next;
-      });
+      accumulated += delta;
+      if (accumulated >= 1 / 30) {
+        const step = accumulated;
+        accumulated = 0;
+        setAnimationTime((time) => {
+          const next = time + step;
+          return next >= animationDuration ? 0 : next;
+        });
+      }
       frameId = requestAnimationFrame(tick);
     };
     frameId = requestAnimationFrame(tick);
