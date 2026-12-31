@@ -6,7 +6,7 @@
  * Raw code execution and arbitrary console access are intentionally excluded.
  */
 export type StudioSoftware = "unreal" | "blender";
-export type StudioTransport = "local-http-mcp" | "local-stdio-bridge";
+export type StudioTransport = "local-http-mcp" | "local-http-bridge";
 export type StudioOperation =
   | "scene.inspect"
   | "scene.create"
@@ -54,8 +54,8 @@ export const SOFTWARE_STUDIO_ADAPTERS: Readonly<Record<StudioSoftware, SoftwareS
   blender: Object.freeze({
     id: "blender",
     displayName: "Blender",
-    transport: "local-stdio-bridge",
-    endpoint: null,
+    transport: "local-http-mcp",
+    endpoint: "http://127.0.0.1:43127/mcp/blender",
     experimental: true,
     allowedOperations: Object.freeze([
       "scene.inspect", "scene.create", "scene.transform", "asset.import",
