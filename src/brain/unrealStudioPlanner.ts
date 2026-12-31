@@ -111,3 +111,70 @@ export function isActorPresentInSceneContext(actorName: string, sceneContext: st
   const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(^|[^a-z0-9_])${escaped}(?=$|[^a-z0-9_])`, "i").test(sceneContext);
 }
+
+
+export interface UnrealSceneActorSummary {
+  name: string;
+  className?: string;
+  location?: number[];
+  componentNames: string[];
+}
+
+function finiteVector(value: unknown): number[] | undefined {
+  if (!Array.isArray(value) || value.length !== 3 || value.some(item => typeof item !== "number" || !Number.isFinite(item))) return undefined;
+  return value.slice(0, 3) as number[];
+}
+
+/** Extracts a small, display-safe actor inventory from common MCP JSON/text result shapes. */
+export function extractUnrealSceneInventory(value: unknown): UnrealSceneActorSummary[] {
+  const actors: UnrealSceneActorSummary[] = [];
+  const seen = new Set<string>();
+  const visit = (node: unknown, depth: number): void => {
+    if (depth > 8 || actors.length >= 100) return;
+    if (typeof node === "string") {
+      const trimmed = node.trim();
+      if ((trimmed.startsWith("{") || trimmed.startsWith("[")) && trimmed.length <= 200_000) {
+        try { visit(JSON.parse(trimmed), depth + 1); } catch { /* Plain MCP text is not an actor record. */ }
+      }
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node.slice(0, 200)) visit(item, depth + 1);
+      return;
+    }
+    if (!node || typeof node !== "object") return;
+    const record = node as Record<string, unknown>;
+    const name = typeof record.name === "string" ? record.name.trim() : typeof record.actor_name === "string" ? record.actor_name.trim() : "";
+    const className = [record.className, record.class_name, record.actorClass, record.actor_class, record.type]
+      .find(item => typeof item === "string" && item.trim()) as string | undefined;
+    const transform = record.transform && typeof record.transform === "object" ? record.transform as Record<string, unknown> : {};
+    const location = finiteVector(record.location) || finiteVector(record.world_location) || finiteVector(transform.location) || finiteVector(transform.translation);
+    const componentsRaw = Array.isArray(record.components) ? record.components : [];
+    const componentNames = componentsRaw.slice(0, 30).map(component => {
+      if (typeof component === "string") return component.slice(0, 80);
+      if (component && typeof component === "object") {
+        const item = component as Record<string, unknown>;
+        const componentName = typeof item.name === "string" ? item.name : typeof item.component_name === "string" ? item.component_name : "";
+        return componentName.slice(0, 80);
+      }
+      return "";
+    }).filter(Boolean);
+    const looksLikeActor = Boolean(name && (className || location || Array.isArray(record.components) || record.actor === true || record.is_actor === true));
+    if (looksLikeActor && !seen.has(name.toLowerCase())) {
+      seen.add(name.toLowerCase());
+      actors.push({
+        name: name.slice(0, 96),
+        ...(className ? { className: className.slice(0, 120) } : {}),
+        ...(location ? { location } : {}),
+        componentNames
+      });
+    }
+    for (const [key, child] of Object.entries(record).slice(0, 80)) {
+      if (["content", "text", "result", "data", "actors", "items", "objects", "entities", "scene", "level"].includes(key.toLowerCase()) || (child && typeof child === "object")) {
+        visit(child, depth + 1);
+      }
+    }
+  };
+  visit(value, 0);
+  return actors;
+}
