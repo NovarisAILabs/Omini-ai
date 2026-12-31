@@ -508,7 +508,12 @@ function OmniverseStudioApp() {
 
   const handleEditorPatch = (id: string, patch: EditableEntityPatch) => {
     try {
-      const next = patchGameEntity(blueprint, id, patch);
+      let next = patchGameEntity(blueprint, id, patch);
+      const hasTransformChange = Boolean(patch.position || patch.rotation || patch.scale);
+      const hasTrack = blueprint.animationTracks?.some((track) => track.entityId === id);
+      if (hasTransformChange && hasTrack && !animationPlaying) {
+        next = setEntityKeyframe(next, id, animationTime, `edit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`);
+      }
       setEditorHistory((history) => pushEditorHistory(history, blueprint));
       setBlueprint(next);
     } catch (error) {
