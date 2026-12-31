@@ -98,7 +98,8 @@ async function createUnrealSession(endpoint: string) {
     .slice(0, 250).map(tool => ({
       name: tool.name,
       description: String(tool.description || "").slice(0, 500),
-      inputSchema: tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : {}
+      inputSchema: tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : {},
+      annotations: tool.annotations && typeof tool.annotations === "object" ? tool.annotations : undefined
     }));
   return { post, initialized: initialized.result, tools, protocolVersion };
 }
@@ -119,11 +120,11 @@ export async function discoverUnrealMcp(endpoint = process.env.OMINI_UNREAL_MCP_
 
 export function isSafeUnrealToolForOperation(operation: UnrealStudioOperation, tool: McpTool): boolean {
   const description = `${tool.name} ${tool.description || ""}`.toLowerCase();
-  if (/\\b(console|python|shell|terminal|exec|script|file|delete|remove|save|command|process|system|exit|restart|blueprint|material|animation|render|import|export|asset)\\b/.test(description)) return false;
+  if (/\b(console|python|shell|terminal|exec|script|file|delete|remove|save|command|process|system|exit|restart|blueprint|material|animation|render|import|export|asset)\b/.test(description)) return false;
   if (operation !== "scene.inspect" && (tool.annotations?.readOnlyHint === true || tool.annotations?.destructiveHint === true)) return false;
-  if (operation === "scene.inspect") return /\\b(inspect|list|get|selected|query|describe)\\b/.test(description) && /\\b(actor|level|scene|object)\\b/.test(description);
-  if (operation === "scene.create") return /\\b(spawn|create|add)\\b/.test(description) && /\\b(actor)\\b/.test(description);
-  return /\\b(transform|location|move)\\b/.test(description) && /\\b(actor)\\b/.test(description);
+  if (operation === "scene.inspect") return /\b(inspect|list|get|selected|query|describe)\b/.test(description) && /\b(actor|level|scene|object)\b/.test(description);
+  if (operation === "scene.create") return /\b(spawn|create|add)\b/.test(description) && /\b(actor)\b/.test(description);
+  return /\b(transform|location|move)\b/.test(description) && /\b(actor)\b/.test(description);
 }
 
 const TOOL_ENV: Record<UnrealStudioOperation, string> = {
