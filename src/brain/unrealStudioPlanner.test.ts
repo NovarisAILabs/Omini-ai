@@ -63,3 +63,27 @@ test("AI actor selection must match an actor name present in the current scene s
   assert.equal(isActorPresentInSceneContext("SM_Robot_01", JSON.stringify({ actors: [{ name: "SM_Robot_010" }] })), false);
   assert.equal(isActorPresentInSceneContext("", snapshot), false);
 });
+
+
+test("structured Unreal inventory extracts actor names, classes, transforms and components from MCP text", async () => {
+  const { extractUnrealSceneInventory } = await import("./unrealStudioPlanner.ts");
+  const inventory = extractUnrealSceneInventory({
+    content: [{ type: "text", text: JSON.stringify({ result: { actors: [
+      { name: "SM_Robot_01", class_name: "StaticMeshActor", location: [10, 20, 30], components: [{ name: "StaticMeshComponent0" }, { name: "Collision" }] },
+      { name: "DirectionalLight", className: "DirectionalLight" },
+      { name: "NotAnActor", note: "plain metadata only" }
+    ] } }) }]
+  });
+  assert.deepEqual(inventory, [
+    { name: "SM_Robot_01", className: "StaticMeshActor", location: [10, 20, 30], componentNames: ["StaticMeshComponent0", "Collision"] },
+    { name: "DirectionalLight", className: "DirectionalLight", componentNames: [] }
+  ]);
+});
+
+test("structured Unreal inventory bounds output and ignores malformed or non-finite transforms", async () => {
+  const { extractUnrealSceneInventory } = await import("./unrealStudioPlanner.ts");
+  const actors = Array.from({ length: 120 }, (_, index) => ({ name: `Actor_${index}`, className: "Actor", location: [0, Number.NaN, 0] }));
+  const inventory = extractUnrealSceneInventory({ actors });
+  assert.equal(inventory.length, 100);
+  assert.equal(inventory[0].location, undefined);
+});
