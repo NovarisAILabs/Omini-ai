@@ -297,6 +297,7 @@ export async function executeApprovedUnrealOperation(
     validateMcpArguments(args, tool.inputSchema);
     const response = await session.post("tools/call", { name: tool.name, arguments: args });
     if (!response.result) throw new Error("Unreal MCP returned no tool result.");
+    if (response.result.isError === true) throw new Error(`Unreal MCP inspection failed: ${JSON.stringify(unwrapToolResult(response.result)).slice(0, 500)}`);
     result = response.result;
   }
   return result;
