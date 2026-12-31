@@ -39,7 +39,8 @@ export const GAME_STUDIO_ROLES: readonly StudioRole[] = Object.freeze([
   { id: "threejs-specialist", title: "Three.js Specialist", tier: "specialist", department: "engine", engine: "threejs", keywords: ["three", "threejs", "webgl", "gltf"], parent: "engine-programmer", responsibility: "Owns Three.js rendering and scene integration." },
   { id: "godot-specialist", title: "Godot Specialist", tier: "specialist", department: "engine", engine: "godot", keywords: ["godot", "gdscript", "node"], parent: "engine-programmer", responsibility: "Handles Godot-specific project work." },
   { id: "unity-specialist", title: "Unity Specialist", tier: "specialist", department: "engine", engine: "unity", keywords: ["unity", "csharp", "addressables"], parent: "engine-programmer", responsibility: "Handles Unity-specific project work." },
-  { id: "unreal-specialist", title: "Unreal Specialist", tier: "specialist", department: "engine", engine: "unreal", keywords: ["unreal", "ue5", "blueprint"], parent: "engine-programmer", responsibility: "Handles Unreal-specific project work." }
+  { id: "unreal-specialist", title: "Unreal Specialist", tier: "specialist", department: "engine", engine: "unreal", keywords: ["unreal", "ue5", "blueprint"], parent: "engine-programmer", responsibility: "Handles Unreal-specific project work." },
+  { id: "blender-specialist", title: "Blender Specialist", tier: "specialist", department: "3d-tools", engine: "any", keywords: ["blender", "mesh", "sculpt", "uv", "rigging", "gltf", "fbx"], parent: "technical-artist", responsibility: "Creates, validates and exports production-ready 3D assets through Blender workflows." }
 ]);
 
 export const GAME_STUDIO_WORKFLOWS = Object.freeze([
