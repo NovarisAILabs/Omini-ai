@@ -113,11 +113,20 @@ export function isActorPresentInSceneContext(actorName: string, sceneContext: st
 }
 
 
+export interface UnrealSceneComponentSummary {
+  name: string;
+  className?: string;
+  relativeLocation?: number[];
+}
+
 export interface UnrealSceneActorSummary {
   name: string;
   className?: string;
   location?: number[];
+  parentName?: string;
+  attachedActorNames: string[];
   componentNames: string[];
+  components: UnrealSceneComponentSummary[];
 }
 
 function finiteVector(value: unknown): number[] | undefined {
@@ -125,7 +134,18 @@ function finiteVector(value: unknown): number[] | undefined {
   return value.slice(0, 3) as number[];
 }
 
-/** Extracts a small, display-safe actor inventory from common MCP JSON/text result shapes. */
+function readName(value: unknown): string | undefined {
+  if (typeof value === "string" && value.trim()) return value.trim().slice(0, 96);
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    for (const key of ["name", "actor_name", "object_name", "label"]) {
+      if (typeof record[key] === "string" && (record[key] as string).trim()) return (record[key] as string).trim().slice(0, 96);
+    }
+  }
+  return undefined;
+}
+
+/** Extracts a bounded, display-safe actor and attachment inventory from common MCP JSON/text shapes. */
 export function extractUnrealSceneInventory(value: unknown): UnrealSceneActorSummary[] {
   const actors: UnrealSceneActorSummary[] = [];
   const seen = new Set<string>();
@@ -144,29 +164,41 @@ export function extractUnrealSceneInventory(value: unknown): UnrealSceneActorSum
     }
     if (!node || typeof node !== "object") return;
     const record = node as Record<string, unknown>;
-    const name = typeof record.name === "string" ? record.name.trim() : typeof record.actor_name === "string" ? record.actor_name.trim() : "";
+    const name = readName(record.name) || readName(record.actor_name);
     const className = [record.className, record.class_name, record.actorClass, record.actor_class, record.type]
       .find(item => typeof item === "string" && item.trim()) as string | undefined;
     const transform = record.transform && typeof record.transform === "object" ? record.transform as Record<string, unknown> : {};
     const location = finiteVector(record.location) || finiteVector(record.world_location) || finiteVector(transform.location) || finiteVector(transform.translation);
     const componentsRaw = Array.isArray(record.components) ? record.components : [];
-    const componentNames = componentsRaw.slice(0, 30).map(component => {
-      if (typeof component === "string") return component.slice(0, 80);
-      if (component && typeof component === "object") {
-        const item = component as Record<string, unknown>;
-        const componentName = typeof item.name === "string" ? item.name : typeof item.component_name === "string" ? item.component_name : "";
-        return componentName.slice(0, 80);
-      }
-      return "";
-    }).filter(Boolean);
-    const looksLikeActor = Boolean(name && (className || location || Array.isArray(record.components) || record.actor === true || record.is_actor === true));
-    if (looksLikeActor && !seen.has(name.toLowerCase())) {
+    const components = componentsRaw.slice(0, 30).flatMap(component => {
+      if (typeof component === "string" && component.trim()) return [{ name: component.trim().slice(0, 80) }];
+      if (!component || typeof component !== "object") return [];
+      const item = component as Record<string, unknown>;
+      const componentName = readName(item.name) || readName(item.component_name);
+      if (!componentName) return [];
+      const componentClass = [item.className, item.class_name, item.type].find(v => typeof v === "string" && v.trim()) as string | undefined;
+      const relativeTransform = item.relative_transform && typeof item.relative_transform === "object" ? item.relative_transform as Record<string, unknown> : {};
+      const relativeLocation = finiteVector(item.relative_location) || finiteVector(relativeTransform.location) || finiteVector(relativeTransform.translation);
+      return [{
+        name: componentName.slice(0, 80),
+        ...(componentClass ? { className: componentClass.slice(0, 100) } : {}),
+        ...(relativeLocation ? { relativeLocation } : {})
+      }];
+    });
+    const parentName = readName(record.parent) || readName(record.parent_actor) || readName(record.attach_parent) || readName(record.parentActor);
+    const attachmentsRaw = Array.isArray(record.attached_actors) ? record.attached_actors : Array.isArray(record.children) ? record.children : Array.isArray(record.attachments) ? record.attachments : [];
+    const attachedActorNames = [...new Set(attachmentsRaw.slice(0, 30).map(readName).filter((v): v is string => Boolean(v)))];
+    const looksLikeActor = Boolean(name && (record.actor === true || record.is_actor === true || record.actor_name || record.actor_class || record.attached_actors || record.parent_actor || record.attach_parent || Array.isArray(record.components) || location));
+    if (looksLikeActor && name && !seen.has(name.toLowerCase())) {
       seen.add(name.toLowerCase());
       actors.push({
-        name: name.slice(0, 96),
+        name,
         ...(className ? { className: className.slice(0, 120) } : {}),
         ...(location ? { location } : {}),
-        componentNames
+        ...(parentName ? { parentName } : {}),
+        attachedActorNames,
+        componentNames: components.map(component => component.name),
+        components
       });
     }
     for (const [key, child] of Object.entries(record).slice(0, 80)) {
