@@ -107,6 +107,20 @@ export function createStudioProductionPlan(input: ProductionPlanInput): StudioPr
   };
 }
 
+
+/** Creates a bounded, engine-neutral brief for the existing playable scene generator. */
+export function buildPlayablePrototypePrompt(plan: StudioProductionPlan): string {
+  const sections = [
+    clampText(plan.brief, 360),
+    'Genre: ' + clampText(plan.genre, 70),
+    'Visual direction: ' + clampText(plan.designDirection, 180),
+    'Gameplay loop: ' + plan.coreLoop.slice(0, 4).map(step => clampText(step, 80)).join('; '),
+    'Gameplay systems: ' + plan.gameplay.slice(0, 4).map(feature => clampText(feature.name, 60)).join('; '),
+    'Build a coherent playable 3D prototype with a player spawn, clear traversal space, interactive props and relevant NPC/enemy/vehicle entities.',
+  ];
+  return clampText(sections.join('. '), 800);
+}
+
 export function enhanceStudioProductionPlan(
   plan: StudioProductionPlan,
   raw: string,
