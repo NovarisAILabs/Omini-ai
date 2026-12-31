@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decodeMcpResponse, discoverUnrealMcp, validateMcpArguments } from "./unrealMcpClient.ts";
+import { decodeMcpResponse, discoverUnrealMcp, validateMcpArguments, isSafeUnrealToolForOperation } from "./unrealMcpClient.ts";
 import { isLoopbackStudioEndpoint } from "../brain/softwareStudioAdapters.ts";
 
 test("MCP JSON responses decode without changing the result", () => {
@@ -43,4 +43,22 @@ test("Unreal argument validation rejects fields outside a strict tool schema", (
   assert.doesNotThrow(() => validateMcpArguments({ actorName: "Actor_Main" }, schema));
   assert.throws(() => validateMcpArguments({ actorName: "Actor_Main", consoleCommand: "..." }, schema), /not accepted/i);
   assert.throws(() => validateMcpArguments({}, schema), /required/i);
+});
+
+test("Unreal operation policy accepts only matching actor tools", () => {
+  const inspect = { name: "EditorToolset.ActorToolset.ListActors", description: "List all actors in the current level.", inputSchema: { type: "object", properties: {} } };
+  const spawn = { name: "EditorToolset.ActorToolset.SpawnActor", description: "Spawn an actor into the active level.", inputSchema: { type: "object", properties: {} } };
+  const move = { name: "EditorToolset.ActorToolset.SetActorLocation", description: "Set actor location in the active level.", inputSchema: { type: "object", properties: {} } };
+  const dangerous = { name: "EditorToolset.Console.RunCommand", description: "Run a console command to execute arbitrary code.", inputSchema: { type: "object", properties: {} } };
+  assert.equal(isSafeUnrealToolForOperation("scene.inspect", inspect), true);
+  assert.equal(isSafeUnrealToolForOperation("scene.create", spawn), true);
+  assert.equal(isSafeUnrealToolForOperation("scene.transform", move), true);
+  assert.equal(isSafeUnrealToolForOperation("scene.create", dangerous), false);
+});
+
+test("Unreal operation policy rejects read-only or destructive mutation tools", () => {
+  const readOnly = { name: "ActorTool.SpawnActor", description: "Spawn an actor.", annotations: { readOnlyHint: true }, inputSchema: { type: "object", properties: {} } };
+  const destructive = { name: "ActorTool.SetActorLocation", description: "Set actor location.", annotations: { destructiveHint: true }, inputSchema: { type: "object", properties: {} } };
+  assert.equal(isSafeUnrealToolForOperation("scene.create", readOnly), false);
+  assert.equal(isSafeUnrealToolForOperation("scene.transform", destructive), false);
 });
