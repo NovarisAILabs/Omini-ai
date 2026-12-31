@@ -12,6 +12,7 @@ export interface GameEntity {
   position: [number, number, number];
   scale: [number, number, number];
   rotationY?: number;
+  rotation?: [number, number, number];
   hover?: boolean;
   label?: string;
   glbUrl?: string;
@@ -23,7 +24,28 @@ export interface GameHudBlueprint {
   ammo: string;
 }
 
+export interface TerrainBlueprint {
+  segments: 32;
+  heights: number[];
+}
+
+
+export interface TransformKeyframe {
+  id: string;
+  time: number;
+  position: [number, number, number];
+  rotation: [number, number, number];
+  scale: [number, number, number];
+}
+
+export interface EntityAnimationTrack {
+  entityId: string;
+  keyframes: TransformKeyframe[];
+}
+
 export interface GameBlueprint {
+  terrain?: TerrainBlueprint;
+  animationTracks?: EntityAnimationTrack[];
   gameTitle: string;
   prompt?: string;
   skyColor: string;

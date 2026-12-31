@@ -19,6 +19,7 @@ import {
   Maximize2,
   Mountain,
   Move,
+  PanelsTopLeft,
   Orbit,
   Plane,
   Play,
@@ -53,11 +54,25 @@ import { DEFAULT_CYBERPUNK_GAME, PROMPT_IDEAS } from './lib/defaultCyberpunkGame
 import { downloadStandaloneGame } from './lib/exportGame';
 import { parsePreviewProject, PREVIEW_SAVE_KEY, serializePreviewProject } from './engine/previewProject';
 import { gameAudio } from './engine/audioEngine';
+import { removeEntityKeyframe, setEntityKeyframe } from './engine/animationTimeline';
 import { StudioViewport } from './components/StudioViewport';
 import { WorldViewport } from './components/WorldViewport';
 import { StudioDrawers } from './components/StudioDrawers';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BrainBuilderPanel } from './components/BrainBuilderPanel';
+import { EditorWorkspace } from './components/EditorWorkspace';
+import {
+  EMPTY_EDITOR_HISTORY,
+  duplicateGameEntity,
+  patchGameEntity,
+  pushEditorHistory,
+  redoEditorHistory,
+  removeGameEntity,
+  sculptTerrain,
+  undoEditorHistory,
+  type EditableEntityPatch,
+  type TerrainBrushMode,
+} from './engine/editorModel';
 
 function buildLogsFromBlueprint(bp: GameBlueprint): StudioLogEntry[] {
   const player = bp.entities.find((e) => e.type === 'player');
@@ -117,9 +132,43 @@ function OmniverseStudioApp() {
 
   const [playMode, setPlayMode] = useState(false);
   const [showConsole, setShowConsole] = useState(true);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
+  const [editorTransformMode, setEditorTransformMode] = useState<'translate' | 'rotate' | 'scale'>('translate');
+  const [terrainBrushMode, setTerrainBrushMode] = useState<TerrainBrushMode | null>(null);
+  const [terrainBrushRadius, setTerrainBrushRadius] = useState(18);
+  const [terrainBrushStrength, setTerrainBrushStrength] = useState(0.65);
+  const [editorHistory, setEditorHistory] = useState(EMPTY_EDITOR_HISTORY);
   const [viewportTool, setViewportTool] = useState<ViewportTool>('orbit');
   const [drawer, setDrawer] = useState<StudioDrawer>('none');
   const [resetSignal, setResetSignal] = useState(0);
+  const [animationTime, setAnimationTime] = useState(0);
+  const [animationPlaying, setAnimationPlaying] = useState(false);
+  const animationDuration = 10;
+  const selectedTrackKeyframes = useMemo(() => blueprint.animationTracks?.find((track) => track.entityId === selectedEntityId)?.keyframes ?? [], [blueprint.animationTracks, selectedEntityId]);
+
+  useEffect(() => {
+    if (!animationPlaying) return;
+    let frameId = 0;
+    let previous = performance.now();
+    let accumulated = 0;
+    const tick = (now: number) => {
+      const delta = Math.min(0.1, Math.max(0, (now - previous) / 1000));
+      previous = now;
+      accumulated += delta;
+      if (accumulated >= 1 / 30) {
+        const step = accumulated;
+        accumulated = 0;
+        setAnimationTime((time) => {
+          const next = time + step;
+          return next >= animationDuration ? 0 : next;
+        });
+      }
+      frameId = requestAnimationFrame(tick);
+    };
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+  }, [animationPlaying, animationDuration]);
 
   // Live Real-Time Inspector Sliders
   const [lightingPct, setLightingPct] = useState(84);
@@ -200,6 +249,8 @@ function OmniverseStudioApp() {
       }
       const saved = parsePreviewProject(raw);
       setBlueprint(saved.blueprint);
+      setEditorHistory(EMPTY_EDITOR_HISTORY);
+      setSelectedEntityId(null);
       setLogs(buildLogsFromBlueprint(saved.blueprint));
       setWorldMode(false);
       setPlayMode(false);
@@ -357,6 +408,8 @@ function OmniverseStudioApp() {
       }
       const nextBp = data.blueprint as GameBlueprint;
       setBlueprint(nextBp);
+      setEditorHistory(EMPTY_EDITOR_HISTORY);
+      setSelectedEntityId(null);
       setLogs(buildLogsFromBlueprint(nextBp));
       setPlayMode(false);
       setResetSignal((s) => s + 1);
@@ -437,6 +490,92 @@ function OmniverseStudioApp() {
       setLogs(buildLogsFromBlueprint(next));
       return next;
     });
+  };
+
+  const handleAddAnimationKeyframe = () => {
+    if (!selectedEntityId) return;
+    try {
+      const next = setEntityKeyframe(blueprint, selectedEntityId, animationTime, `key-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`);
+      setEditorHistory((history) => pushEditorHistory(history, blueprint));
+      setBlueprint(next);
+      showToast(`Keyframe saved at ${animationTime.toFixed(2)}s.`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not add animation keyframe.');
+    }
+  };
+
+  const handleRemoveAnimationKeyframe = (keyframeId: string) => {
+    if (!selectedEntityId) return;
+    const next = removeEntityKeyframe(blueprint, selectedEntityId, keyframeId);
+    if (next === blueprint) return;
+    setEditorHistory((history) => pushEditorHistory(history, blueprint));
+    setBlueprint(next);
+  };
+
+  const handleEditorPatch = (id: string, patch: EditableEntityPatch) => {
+    try {
+      let next = patchGameEntity(blueprint, id, patch);
+      const hasTransformChange = Boolean(patch.position || patch.rotation || patch.scale);
+      const hasTrack = blueprint.animationTracks?.some((track) => track.entityId === id);
+      if (hasTransformChange && hasTrack && !animationPlaying) {
+        next = setEntityKeyframe(next, id, animationTime, `edit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`);
+      }
+      setEditorHistory((history) => pushEditorHistory(history, blueprint));
+      setBlueprint(next);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not update this scene object.');
+    }
+  };
+
+  const handleTerrainStrokeStart = () => {
+    setEditorHistory((history) => pushEditorHistory(history, blueprint));
+  };
+
+  const handleTerrainSculpt = (x: number, z: number) => {
+    try {
+      const next = sculptTerrain(blueprint, x, z, terrainBrushRadius, terrainBrushStrength, terrainBrushMode || 'raise');
+      setBlueprint(next);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not sculpt terrain.');
+      setTerrainBrushMode(null);
+    }
+  };
+
+  const handleEditorDuplicate = (id: string) => {
+    try {
+      const nextId = `copy-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      const next = duplicateGameEntity(blueprint, id, nextId);
+      setEditorHistory((history) => pushEditorHistory(history, blueprint));
+      setBlueprint(next);
+      setSelectedEntityId(nextId);
+      showToast('Duplicated scene object.');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not duplicate this scene object.');
+    }
+  };
+
+  const handleEditorDelete = (id: string) => {
+    try {
+      const next = removeGameEntity(blueprint, id);
+      if (next === blueprint) return;
+      setEditorHistory((history) => pushEditorHistory(history, blueprint));
+      setBlueprint(next);
+      setSelectedEntityId(null);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not remove this scene object.');
+    }
+  };
+
+  const handleEditorUndo = () => {
+    const result = undoEditorHistory(editorHistory, blueprint);
+    setEditorHistory(result.history);
+    setBlueprint(result.blueprint);
+  };
+
+  const handleEditorRedo = () => {
+    const result = redoEditorHistory(editorHistory, blueprint);
+    setEditorHistory(result.history);
+    setBlueprint(result.blueprint);
   };
 
   const handleImportGlbFile = (file: File, source?: ImportedAssetSource) => {
@@ -600,6 +739,12 @@ function OmniverseStudioApp() {
           <button type="button" onClick={() => setShowConsole((value) => !value)} className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${showConsole ? 'border-cyan-400/40 bg-cyan-500/10 text-cyan-200' : 'border-white/10 bg-[#1c2231] text-slate-400'}`} aria-pressed={showConsole}>
             <Gamepad2 className="h-3.5 w-3.5" /> Console {showConsole ? 'On' : 'Off'}
           </button>
+
+          <button type="button" onClick={() => { setPlayMode(false); setDrawer('none'); setSelectedEntityId((current) => current || blueprint.entities[0]?.id || null); setEditorOpen((open) => !open); }} className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${editorOpen ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-[#1c2231] text-slate-300 hover:border-cyan-400/40'}`} aria-pressed={editorOpen}>
+            <PanelsTopLeft className="h-3.5 w-3.5" /> Full Editor
+          </button>
+          <button type="button" onClick={handleEditorUndo} disabled={!editorHistory.past.length} className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-lg border border-white/10 bg-[#1c2231] px-2 py-1.5 text-xs text-slate-300 disabled:opacity-30" title="Undo editor change">Undo</button>
+          <button type="button" onClick={handleEditorRedo} disabled={!editorHistory.future.length} className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-lg border border-white/10 bg-[#1c2231] px-2 py-1.5 text-xs text-slate-300 disabled:opacity-30" title="Redo editor change">Redo</button>
 
           <button
             type="button"
@@ -907,7 +1052,45 @@ function OmniverseStudioApp() {
             importedGlbs={importedGlbs}
             resetSignal={resetSignal}
             onStatsUpdate={setStats}
+            editorEnabled={editorOpen}
+            selectedEntityId={selectedEntityId}
+            editorTransformMode={editorTransformMode}
+            terrainBrushMode={terrainBrushMode}
+            onTerrainStrokeStart={handleTerrainStrokeStart}
+            onTerrainSculpt={handleTerrainSculpt}
+            onEntityTransform={handleEditorPatch}
+            animationTime={animationTime}
           />
+          )}
+
+          {!worldMode && editorOpen && (
+            <EditorWorkspace
+              blueprint={blueprint}
+              importedGlbs={importedGlbs}
+              selectedEntityId={selectedEntityId}
+              onSelect={setSelectedEntityId}
+              onPatch={handleEditorPatch}
+              onDelete={handleEditorDelete}
+              onDuplicate={handleEditorDuplicate}
+              transformMode={editorTransformMode}
+              onTransformModeChange={setEditorTransformMode}
+              terrainBrushMode={terrainBrushMode}
+              terrainBrushRadius={terrainBrushRadius}
+              terrainBrushStrength={terrainBrushStrength}
+              onTerrainBrushRadiusChange={setTerrainBrushRadius}
+              onTerrainBrushStrengthChange={setTerrainBrushStrength}
+              onTerrainBrushModeChange={setTerrainBrushMode}
+              animationTime={animationTime}
+              animationDuration={animationDuration}
+              animationPlaying={animationPlaying}
+              selectedTrackKeyframes={selectedTrackKeyframes}
+              onAnimationTimeChange={setAnimationTime}
+              onToggleAnimationPlayback={() => setAnimationPlaying((playing) => !playing)}
+              onAddKeyframe={handleAddAnimationKeyframe}
+              onRemoveKeyframe={handleRemoveAnimationKeyframe}
+              onImport={() => glbInputRef.current?.click()}
+              onClose={() => setEditorOpen(false)}
+            />
           )}
 
           {worldMode && generatedWorld && (

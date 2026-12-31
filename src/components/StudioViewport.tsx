@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -23,6 +24,7 @@ import { prepareRaycastAcceleration } from '../engine/threeBvh';
 import { RuntimeAdapterRegistry } from '../engine/runtimeRegistry';
 import { createThreeRuntimeAdapter } from '../engine/threeRuntimeAdapter';
 import { getRenderBudget } from '../engine/renderOptimization';
+import { evaluateBlueprintAnimations } from '../engine/animationTimeline';
 import { compactStaticMeshes } from '../engine/threeSceneOptimization';
 import { getPreviewQualityProfile } from '../engine/previewProject';
 import type { RuntimeSession, OminiProjectManifest } from '../engine/runtimeContracts';
@@ -40,6 +42,14 @@ interface StudioViewportProps {
   importedGlbs: ImportedGlbAsset[];
   resetSignal: number;
   onStatsUpdate: (stats: LiveStudioStats) => void;
+  editorEnabled?: boolean;
+  selectedEntityId?: string | null;
+  editorTransformMode?: 'translate' | 'rotate' | 'scale';
+  terrainBrushMode?: import('../engine/editorModel').TerrainBrushMode | null;
+  onTerrainSculpt?: (x: number, z: number) => void;
+  onTerrainStrokeStart?: () => void;
+  onEntityTransform?: (id: string, patch: import('../engine/editorModel').EditableEntityPatch) => void;
+  animationTime?: number;
 }
 
 function createRoadTextures(maxAniso: number) {
@@ -308,6 +318,14 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   importedGlbs,
   resetSignal,
   onStatsUpdate,
+  editorEnabled = false,
+  selectedEntityId = null,
+  editorTransformMode = 'translate',
+  terrainBrushMode = null,
+  onTerrainSculpt,
+  onTerrainStrokeStart,
+  onEntityTransform,
+  animationTime = 0,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
@@ -323,6 +341,14 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   const groundTexRef = useRef(groundTextureUrl);
   const glbsRef = useRef(importedGlbs);
   const onStatsRef = useRef(onStatsUpdate);
+  const editorEnabledRef = useRef(editorEnabled);
+  const selectedEntityIdRef = useRef(selectedEntityId);
+  const editorTransformModeRef = useRef(editorTransformMode);
+  const terrainBrushModeRef = useRef(terrainBrushMode);
+  const onTerrainSculptRef = useRef(onTerrainSculpt);
+  const onTerrainStrokeStartRef = useRef(onTerrainStrokeStart);
+  const onEntityTransformRef = useRef(onEntityTransform);
+  const animationTimeRef = useRef(animationTime);
 
   const handlesRef = useRef<{
     rebuildScene: (bp: GameBlueprint) => void;
@@ -332,9 +358,19 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     applyLiveParams: () => void;
     resetView: () => void;
     resetGameState: () => void;
+    syncEditorSelection: () => void;
+    applyAnimationTime: (time: number) => void;
   } | null>(null);
 
   useEffect(() => { onStatsRef.current = onStatsUpdate; }, [onStatsUpdate]);
+  useEffect(() => { editorEnabledRef.current = editorEnabled; handlesRef.current?.syncEditorSelection(); }, [editorEnabled]);
+  useEffect(() => { selectedEntityIdRef.current = selectedEntityId; handlesRef.current?.syncEditorSelection(); }, [selectedEntityId]);
+  useEffect(() => { editorTransformModeRef.current = editorTransformMode; handlesRef.current?.syncEditorSelection(); }, [editorTransformMode]);
+  useEffect(() => { terrainBrushModeRef.current = terrainBrushMode; handlesRef.current?.syncEditorSelection(); }, [terrainBrushMode]);
+  useEffect(() => { onTerrainSculptRef.current = onTerrainSculpt; }, [onTerrainSculpt]);
+  useEffect(() => { onTerrainStrokeStartRef.current = onTerrainStrokeStart; }, [onTerrainStrokeStart]);
+  useEffect(() => { onEntityTransformRef.current = onEntityTransform; }, [onEntityTransform]);
+  useEffect(() => { animationTimeRef.current = animationTime; handlesRef.current?.applyAnimationTime(animationTime); }, [animationTime]);
   useEffect(() => { playModeRef.current = playMode; handlesRef.current?.resetGameState(); }, [playMode]);
   useEffect(() => {
     toolRef.current = viewportTool;
@@ -348,6 +384,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
   useEffect(() => {
     blueprintRef.current = blueprint;
     handlesRef.current?.rebuildScene(blueprint);
+    handlesRef.current?.applyAnimationTime(animationTimeRef.current);
     handlesRef.current?.loadHdri(blueprint.appliedHdriUrl || null);
   }, [blueprint]);
   useEffect(() => {
@@ -407,6 +444,35 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     camera.position.set(0.5, 3.2, 18.2);
 
     const controls = new OrbitControls(camera, renderer.domElement);
+    const transformControls = new TransformControls(camera, renderer.domElement);
+    transformControls.setMode('translate');
+    transformControls.setSpace('world');
+    transformControls.enabled = false;
+    scene.add(transformControls.getHelper());
+    const entityObjects = new Map<string, THREE.Object3D>();
+    transformControls.addEventListener('dragging-changed', (event) => { controls.enabled = !event.value; });
+    transformControls.addEventListener('mouseUp', () => {
+      const object = transformControls.object;
+      const id = selectedEntityIdRef.current;
+      if (!object || !id) return;
+      const entity = blueprintRef.current.entities.find((item) => item.id === id);
+      if (!entity || entity.type === 'player') return;
+      if (editorTransformModeRef.current === 'rotate') {
+        onEntityTransformRef.current?.(id, { rotation: [object.rotation.x, object.rotation.y, object.rotation.z] });
+        return;
+      }
+      if (editorTransformModeRef.current === 'scale') {
+        const nextScale: [number, number, number] = [
+          Math.max(0.05, entity.scale[0] * object.scale.x),
+          Math.max(0.05, entity.scale[1] * object.scale.y),
+          Math.max(0.05, entity.scale[2] * object.scale.z),
+        ];
+        onEntityTransformRef.current?.(id, { scale: nextScale });
+        return;
+      }
+      const y = entity.type === 'building' ? object.position.y - entity.scale[1] * 0.5 : object.position.y;
+      onEntityTransformRef.current?.(id, { position: [object.position.x, y, object.position.z] });
+    });
     controls.target.set(0, 2.2, 2);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.06;
@@ -499,7 +565,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     scene.add(roadMesh);
 
     const cityGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(240, 240),
+      new THREE.PlaneGeometry(240, 240, 32, 32),
       new THREE.MeshStandardMaterial({ color: '#11141d', roughness: 0.85, metalness: 0.2 }),
     );
     cityGround.rotation.x = -Math.PI / 2;
@@ -562,7 +628,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     let jumpVel = 0;
     let grounded = true;
 
-    interface Mover { mesh: THREE.Group; baseY: number; speed: number; hover: boolean; phase: number }
+    interface Mover { id: string; mesh: THREE.Group; baseY: number; speed: number; hover: boolean; phase: number }
     interface EnemyRuntime { id: string; mesh: THREE.Group; originX: number; originZ: number; phase: number; hp: number; alive: boolean; hover: boolean }
     interface BoltRuntime { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }
     interface ParticleRuntime { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }
@@ -694,6 +760,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
 
     const rebuildScene = (bp: GameBlueprint) => {
       clearGroup(entitiesGroup);
+      entityObjects.clear();
       movers.length = 0;
       enemies.length = 0;
       enemyNavigation.clear();
@@ -702,6 +769,15 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
         radius: Math.max(entity.scale[0], entity.scale[2]) * 0.6,
       })));
 
+      const terrainHeights = bp.terrain?.heights;
+      const groundPositions = cityGround.geometry.attributes.position as THREE.BufferAttribute;
+      for (let row = 0; row <= 32; row++) for (let col = 0; col <= 32; col++) {
+        const index = row * 33 + col;
+        groundPositions.setZ(index, terrainHeights?.length === 1089 && Number.isFinite(terrainHeights[index]) ? terrainHeights[index] : 0);
+      }
+      groundPositions.needsUpdate = true;
+      cityGround.geometry.computeVertexNormals();
+      cityGround.geometry.computeBoundingSphere();
       skyUniforms.uTop.value.set(bp.skyColor || '#241b35');
       skyUniforms.uHorizon.value.set(bp.horizonColor || '#e87f5a');
       scene.fog = new THREE.FogExp2(bp.horizonColor || bp.skyColor || '#e87f5a', bp.fogDensity || 0.011);
@@ -723,6 +799,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
           playerYaw = 0;
           playerObj.root.position.copy(playerPos);
           scene.add(playerObj.root);
+          entityObjects.set(e.id, playerObj.root);
           continue;
         }
 
@@ -765,16 +842,20 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
           }
 
           grp.position.set(e.position[0], sy * 0.5, e.position[2]);
+          grp.rotation.set(...(e.rotation || [0, e.rotationY || 0, 0]));
           entitiesGroup.add(grp);
+          entityObjects.set(e.id, grp);
           continue;
         }
 
         if (e.type === 'vehicle') {
           const vg = buildHoverVehicle(e);
           vg.position.set(e.position[0], e.position[1], e.position[2]);
-          if (e.rotationY) vg.rotation.y = e.rotationY;
+          vg.rotation.set(...(e.rotation || [0, e.rotationY || 0, 0]));
           entitiesGroup.add(vg);
+          entityObjects.set(e.id, vg);
           movers.push({
+            id: e.id,
             mesh: vg,
             baseY: e.position[1],
             speed: e.hover ? 8.5 + Math.random() * 4.5 : 0,
@@ -801,7 +882,9 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
           halo.rotation.x = Math.PI / 2;
           eg.add(hull, eye, halo);
           eg.position.set(e.position[0], e.position[1], e.position[2]);
+          eg.rotation.set(...(e.rotation || [0, e.rotationY || 0, 0]));
           entitiesGroup.add(eg);
+          entityObjects.set(e.id, eg);
           enemies.push({
             id: e.id,
             mesh: eg,
@@ -840,9 +923,44 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
           pg.add(strip);
         }
         pg.position.set(e.position[0], e.position[1], e.position[2]);
+        pg.rotation.set(...(e.rotation || [0, e.rotationY || 0, 0]));
         entitiesGroup.add(pg);
+        entityObjects.set(e.id, pg);
       }
+      syncEditorSelection();
       applyLiveParams();
+    };
+
+    const applyAnimationTime = (time: number) => {
+      const bp = blueprintRef.current;
+      const animated = evaluateBlueprintAnimations(bp, time);
+      for (const entity of bp.entities) {
+        if (entity.type === 'player') continue;
+        const object = entityObjects.get(entity.id);
+        if (!object) continue;
+        const transform = animated.get(entity.id);
+        const position = transform?.position ?? entity.position;
+        const rotation = transform?.rotation ?? entity.rotation ?? [0, entity.rotationY ?? 0, 0];
+        const scale = transform?.scale ?? entity.scale;
+        object.position.set(position[0], entity.type === 'building' ? position[1] + scale[1] * 0.5 : position[1], position[2]);
+        object.rotation.set(rotation[0], rotation[1], rotation[2]);
+        object.scale.set(scale[0] / entity.scale[0], scale[1] / entity.scale[1], scale[2] / entity.scale[2]);
+      }
+    };
+
+    const syncEditorSelection = () => {
+      if (!editorEnabledRef.current || playModeRef.current || terrainBrushModeRef.current || !selectedEntityIdRef.current) {
+        transformControls.detach();
+        transformControls.enabled = false;
+        return;
+      }
+      const selectedEntity = blueprintRef.current.entities.find((entity) => entity.id === selectedEntityIdRef.current);
+      if (!selectedEntity || selectedEntity.type === 'player') { transformControls.detach(); transformControls.enabled = false; return; }
+      const target = entityObjects.get(selectedEntityIdRef.current);
+      if (!target) { transformControls.detach(); transformControls.enabled = false; return; }
+      transformControls.enabled = true;
+      transformControls.setMode(editorTransformModeRef.current);
+      transformControls.attach(target);
     };
 
     const resetView = () => {
@@ -900,7 +1018,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       bolts.push({ mesh: bolt, vel: dir.multiplyScalar(48), life: 1.5 });
     };
 
-    handlesRef.current = { rebuildScene, loadHdri, loadGroundTex, syncGlbs, applyLiveParams, resetView, resetGameState };
+    handlesRef.current = { rebuildScene, loadHdri, loadGroundTex, syncGlbs, applyLiveParams, resetView, resetGameState, syncEditorSelection, applyAnimationTime };
     rebuildScene(blueprintRef.current);
     resetView();
     if (blueprintRef.current.appliedHdriUrl) loadHdri(blueprintRef.current.appliedHdriUrl);
@@ -931,14 +1049,43 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
     window.addEventListener('keyup', onKeyUp);
 
     let downPos = { x: 0, y: 0 };
-    const onPointerDown = (e: PointerEvent) => { downPos = { x: e.clientX, y: e.clientY }; };
-    const onPointerUp = (e: PointerEvent) => {
-      if (playModeRef.current && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 6) {
-        shoot();
+    let terrainPainting = false;
+    const terrainRaycaster = new THREE.Raycaster();
+    const terrainPointer = new THREE.Vector2();
+    const paintTerrainAt = (event: PointerEvent) => {
+      if (!editorEnabledRef.current || playModeRef.current || !terrainBrushModeRef.current) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      terrainPointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+      terrainRaycaster.setFromCamera(terrainPointer, camera);
+      const hit = terrainRaycaster.intersectObject(cityGround, false)[0];
+      if (hit) onTerrainSculptRef.current?.(hit.point.x, hit.point.z);
+    };
+    const finishTerrainStroke = () => {
+      if (!terrainPainting) return;
+      terrainPainting = false;
+      controls.enabled = true;
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      downPos = { x: e.clientX, y: e.clientY };
+      if (editorEnabledRef.current && terrainBrushModeRef.current && !playModeRef.current) {
+        terrainPainting = true;
+        controls.enabled = false;
+        renderer.domElement.setPointerCapture?.(e.pointerId);
+        onTerrainStrokeStartRef.current?.();
+        paintTerrainAt(e);
       }
     };
+    const onPointerMove = (e: PointerEvent) => { if (terrainPainting) paintTerrainAt(e); };
+    const onPointerUp = (e: PointerEvent) => {
+      finishTerrainStroke();
+      if (playModeRef.current && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 6) shoot();
+    };
+    const onPointerCancel = () => finishTerrainStroke();
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
+    renderer.domElement.addEventListener('pointercancel', onPointerCancel);
+    renderer.domElement.addEventListener('lostpointercapture', onPointerCancel);
 
     const onResize = () => {
       const w = container.clientWidth || window.innerWidth;
@@ -978,6 +1125,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       const tStart = performance.now();
       const dt = Math.min(clock.getDelta(), 0.08);
       const t = clock.elapsedTime;
+      applyAnimationTime(animationTimeRef.current);
 
       // Unified keyboard + standard gamepad input, sampled once per simulation tick.
       const pad = normalizeGamepadInput(navigator.getGamepads?.()[0] ?? null);
@@ -1031,6 +1179,7 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
 
       // Hover cars & ambient animation
       for (const m of movers) {
+        if (blueprintRef.current.animationTracks?.some((track) => track.entityId === m.id)) continue;
         m.mesh.position.y = m.baseY + Math.sin(t * 2.2 + m.phase) * (m.hover ? 0.35 : 0.0);
         if (m.speed > 0) {
           m.mesh.position.z += (m.mesh.rotation.y > 1.5 ? 1 : -1) * m.speed * dt;
@@ -1044,14 +1193,17 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       enemyNavigation.update(dt, [playerPos.x, playerPos.y, playerPos.z], playModeRef.current);
       for (const en of enemies) {
         if (!en.alive) continue;
-        const agentPosition = enemyNavigation.getPosition(en.id);
+        const hasAnimationTrack = blueprintRef.current.animationTracks?.some((track) => track.entityId === en.id);
+        const agentPosition = hasAnimationTrack ? null : enemyNavigation.getPosition(en.id);
         if (agentPosition) {
           en.mesh.position.x = THREE.MathUtils.damp(en.mesh.position.x, agentPosition[0], 6, dt);
           en.mesh.position.z = THREE.MathUtils.damp(en.mesh.position.z, agentPosition[2], 6, dt);
         }
-        if (en.hover) en.mesh.position.y = 2.3 + Math.sin(t * 2.5 + en.phase) * 0.3;
-        else en.mesh.position.y = Math.max(0.8, en.mesh.position.y);
-        en.mesh.lookAt(playerPos.x, en.mesh.position.y, playerPos.z);
+        if (!hasAnimationTrack) {
+          if (en.hover) en.mesh.position.y = 2.3 + Math.sin(t * 2.5 + en.phase) * 0.3;
+          else en.mesh.position.y = Math.max(0.8, en.mesh.position.y);
+          en.mesh.lookAt(playerPos.x, en.mesh.position.y, playerPos.z);
+        }
 
         if (playModeRef.current && gameState.status === 'playing' && gameState.dmgCooldown <= 0) {
           if (en.mesh.position.distanceTo(playerPos) < 2.2) {
@@ -1211,7 +1363,10 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      renderer.domElement.removeEventListener('pointercancel', onPointerCancel);
+      renderer.domElement.removeEventListener('lostpointercapture', onPointerCancel);
       renderer.domElement.removeEventListener('webglcontextlost', onLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onRestored);
       clearGroup(entitiesGroup);
@@ -1222,6 +1377,8 @@ export const StudioViewport: React.FC<StudioViewportProps> = ({
       defaultEnvTex.dispose();
       activeHdriTex?.dispose();
       pmrem.dispose();
+      transformControls.detach();
+      transformControls.dispose();
       controls.dispose();
       renderer.dispose();
       if (renderer.domElement.parentElement === container) {
