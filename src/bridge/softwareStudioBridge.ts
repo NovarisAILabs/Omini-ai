@@ -4,7 +4,7 @@ import http from "node:http";
 import { z } from "zod";
 import { GoogleGenAI } from "@google/genai";
 import { discoverUnrealMcp, executeApprovedUnrealOperation } from "./unrealMcpClient";
-import { normalizeAiUnrealDecision, validateUnrealStudioPlan } from "../brain/unrealStudioPlanner";
+import { isActorPresentInSceneContext, normalizeAiUnrealDecision, validateUnrealStudioPlan } from "../brain/unrealStudioPlanner";
 
 const PORT = Number(process.env.OMINI_STUDIO_BRIDGE_PORT) || 43127;
 const BLENDER_ENDPOINT = "http://127.0.0.1:43128";
@@ -274,7 +274,7 @@ function createBridgeApp() {
       const plan = normalizeAiUnrealDecision(decision.value);
       if (plan.operation === "scene.transform") {
         const actorName = String(plan.arguments.actorName || "");
-        if (!sceneContext.toLocaleLowerCase().includes(actorName.toLocaleLowerCase())) {
+        if (!isActorPresentInSceneContext(actorName, sceneContext)) {
           throw new Error("Omini Brain selected an actor that is not present in the latest Unreal scene context. Refresh the scene and try again.");
         }
       }
