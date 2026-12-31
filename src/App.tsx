@@ -297,11 +297,12 @@ function OmniverseStudioApp() {
     const targetPrompt = (customPrompt ?? prompt).trim();
     if (targetPrompt.length < 3) {
       setErrorMsg('Enter a game scene prompt first.');
-      return;
+      return false;
     }
     setGenerating(true);
     setErrorMsg(null);
     try {
+      setPrompt(targetPrompt);
       const res = await fetch('/api/studio/generate-game', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -321,13 +322,17 @@ function OmniverseStudioApp() {
       setPlayMode(false);
       setResetSignal((s) => s + 1);
       showToast(`Built "${nextBp.gameTitle}" with ${nextBp.entities.length} live 3D entities`);
+      return true;
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Generation failed.');
+      return false;
     } finally {
       setGenerating(false);
     }
   };
   
+  const handleGeneratePrototype = async (prototypePrompt: string) => handleGenerateGame(undefined, prototypePrompt);
+
   const handleGenerateWorld = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const targetPrompt = worldPrompt.trim();
@@ -1407,7 +1412,7 @@ function OmniverseStudioApp() {
         </aside>
       </div>
       {brainOpen && <BrainBuilderPanel onClose={() => setBrainOpen(false)} />}
-      {productionPlannerOpen && <ProductionPlannerPanel onClose={() => setProductionPlannerOpen(false)} />}\n      {softwareStudioOpen && <SoftwareStudioPanel onClose={() => setSoftwareStudioOpen(false)} />}
+      {productionPlannerOpen && <ProductionPlannerPanel onClose={() => setProductionPlannerOpen(false)} onGeneratePrototype={handleGeneratePrototype} />}\n      {softwareStudioOpen && <SoftwareStudioPanel onClose={() => setSoftwareStudioOpen(false)} />}
     </div>
   );
 }
