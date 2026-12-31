@@ -7,7 +7,7 @@ type JsonRpcResponse = {
   result?: Record<string, unknown>;
   error?: { code?: number; message?: string; data?: unknown };
 };
-type McpTool = { name: string; description?: string; inputSchema?: Record<string, unknown>; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } };
+type McpTool = { name: string; description?: string; inputSchema?: Record<string, unknown>; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean }; toolsetName?: string };
 
 export function decodeMcpResponse(raw: string, contentType: string): JsonRpcResponse {
   if (contentType.includes("text/event-stream")) {
@@ -127,24 +127,54 @@ function readToolsets(value: Record<string, unknown>): Array<{ name: string; des
   }).slice(0, 120);
 }
 
-function readDescribedTools(value: Record<string, unknown>): McpTool[] {
-  const direct = Array.isArray(value.tools) ? value.tools : [];
+export function readDescribedTools(value: Record<string, unknown>): McpTool[] {
+  const direct = Array.isArray(value.tools) ? value.tools.map(item => ({ item, toolsetName: undefined as string | undefined })) : [];
   const grouped = Array.isArray(value.toolsets)
-    ? (value.toolsets as Array<Record<string, unknown>>).flatMap(group => Array.isArray(group.tools) ? group.tools : [])
+    ? (value.toolsets as Array<Record<string, unknown>>).flatMap(group => {
+        const toolsetName = typeof group.name === "string" ? group.name : typeof group.toolset_name === "string" ? group.toolset_name : undefined;
+        return Array.isArray(group.tools) ? group.tools.map(item => ({ item, toolsetName })) : [];
+      })
     : [];
-  return [...direct, ...grouped].flatMap((item) => {
+  return [...direct, ...grouped].flatMap(({ item, toolsetName }) => {
     if (!item || typeof item !== "object") return [];
     const entry = item as Record<string, unknown>;
-    const name = typeof entry.name === "string" ? entry.name : typeof entry.qualified_name === "string" ? entry.qualified_name : "";
-    if (!name || name.length > 240) return [];
+    const shortName = typeof entry.name === "string" ? entry.name : typeof entry.qualified_name === "string" ? entry.qualified_name : "";
+    if (!shortName || shortName.length > 240) return [];
+    const name = shortName.includes(".") || !toolsetName ? shortName : `${toolsetName}.${shortName}`;
     return [{
       name,
+      toolsetName: toolsetName || (name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : undefined),
       description: String(entry.description || "").slice(0, 500),
       inputSchema: entry.inputSchema && typeof entry.inputSchema === "object" ? entry.inputSchema as Record<string, unknown>
         : entry.input_schema && typeof entry.input_schema === "object" ? entry.input_schema as Record<string, unknown> : {},
       annotations: entry.annotations && typeof entry.annotations === "object" ? entry.annotations as McpTool["annotations"] : undefined
     }];
   }).slice(0, 500);
+}
+
+export function mapOperationArguments(
+  operation: UnrealStudioOperation,
+  args: Record<string, unknown>,
+  schema: Record<string, unknown>
+): Record<string, unknown> {
+  const properties = schema.properties && typeof schema.properties === "object"
+    ? schema.properties as Record<string, Record<string, unknown>> : {};
+  const mapped: Record<string, unknown> = {};
+  const assign = (source: string, aliases: string[]) => {
+    const key = aliases.find(alias => Object.prototype.hasOwnProperty.call(properties, alias));
+    if (!key) throw new Error(`The selected Unreal tool schema has no supported ${source} field.`);
+    mapped[key] = args[source];
+  };
+  if (operation === "scene.create") {
+    assign("actorClass", ["actor_class", "actorClass", "class_path", "class_name", "actor_class_path"]);
+    assign("name", ["name", "actor_name"]);
+    assign("location", ["location", "world_location", "spawn_location"]);
+  } else if (operation === "scene.transform") {
+    assign("actorName", ["actor_name", "actorName", "target_actor", "object_name", "name"]);
+    assign("location", ["location", "world_location", "new_location"]);
+  }
+  validateMcpArguments(mapped, schema);
+  return mapped;
 }
 
 async function callMetaTool(session: Awaited<ReturnType<typeof createUnrealSession>>, name: string, args: Record<string, unknown>) {
@@ -251,10 +281,11 @@ export async function executeApprovedUnrealOperation(
       throw new Error("The selected Unreal tool must publish a concrete object input schema.");
     }
     validateMcpArguments(args, tool.inputSchema);
+    const mappedArgs = mapOperationArguments(operation, args, tool.inputSchema);
     const lastDot = tool.name.lastIndexOf(".");
-    const toolsetName = lastDot > 0 ? tool.name.slice(0, lastDot) : "";
+    const toolsetName = tool.toolsetName || (lastDot > 0 ? tool.name.slice(0, lastDot) : "");
     const toolName = lastDot > 0 ? tool.name.slice(lastDot + 1) : tool.name;
-    const callArgs = { ...(toolsetName ? { toolset_name: toolsetName } : {}), tool_name: toolName, arguments: args };
+    const callArgs = { ...(toolsetName ? { toolset_name: toolsetName } : {}), tool_name: toolName, arguments: mappedArgs };
     result = await callMetaTool(session, "call_tool", callArgs);
   } else {
     tool = session.tools.find(item => item.name === configuredToolName);
