@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decodeMcpResponse, discoverUnrealMcp, validateMcpArguments, isSafeUnrealToolForOperation } from "./unrealMcpClient.ts";
+import { decodeMcpResponse, discoverUnrealMcp, validateMcpArguments, isSafeUnrealToolForOperation, readDescribedTools, mapOperationArguments } from "./unrealMcpClient.ts";
 import { isLoopbackStudioEndpoint } from "../brain/softwareStudioAdapters.ts";
 
 test("MCP JSON responses decode without changing the result", () => {
@@ -61,4 +61,23 @@ test("Unreal operation policy rejects read-only or destructive mutation tools", 
   const destructive = { name: "ActorTool.SetActorLocation", description: "Set actor location.", annotations: { destructiveHint: true }, inputSchema: { type: "object", properties: {} } };
   assert.equal(isSafeUnrealToolForOperation("scene.create", readOnly), false);
   assert.equal(isSafeUnrealToolForOperation("scene.transform", destructive), false);
+});
+
+test("Tool Search parser keeps toolset identity and full schemas", () => {
+  const tools = readDescribedTools({ toolsets: [{ name: "EditorToolset.ActorToolset", tools: [{ name: "SpawnActor", description: "Spawn an actor into the current level.", input_schema: { type: "object", properties: { actor_class: { type: "string" }, name: { type: "string" }, location: { type: "array", items: { type: "number" } } }, required: ["actor_class", "name", "location"] }, annotations: { readOnlyHint: false } }] }] });
+  assert.equal(tools.length, 1);
+  assert.equal(tools[0].name, "EditorToolset.ActorToolset.SpawnActor");
+  assert.equal(tools[0].toolsetName, "EditorToolset.ActorToolset");
+  assert.equal(tools[0].inputSchema.type, "object");
+});
+
+test("Tool Search maps the fixed Omini point-light operation to a compatible Unreal schema", () => {
+  const schema = { type: "object", properties: { actor_class: { type: "string" }, name: { type: "string" }, location: { type: "array", items: { type: "number" } } }, required: ["actor_class", "name", "location"] };
+  const mapped = mapOperationArguments("scene.create", { actorClass: "/Script/Engine.PointLight", name: "Omini_PointLight", location: [0, 0, 200] }, schema);
+  assert.deepEqual(mapped, { actor_class: "/Script/Engine.PointLight", name: "Omini_PointLight", location: [0, 0, 200] });
+});
+
+test("Tool Search refuses unsupported required fields rather than guessing", () => {
+  const schema = { type: "object", properties: { actor_class: { type: "string" }, name: { type: "string" }, location: { type: "array", items: { type: "number" } }, rotation: { type: "array", items: { type: "number" } } }, required: ["actor_class", "name", "location", "rotation"] };
+  assert.throws(() => mapOperationArguments("scene.create", { actorClass: "/Script/Engine.PointLight", name: "Omini_PointLight", location: [0, 0, 200] }, schema), /rotation is required/i);
 });
