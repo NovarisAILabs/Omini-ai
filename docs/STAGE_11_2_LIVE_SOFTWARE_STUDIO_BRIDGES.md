@@ -15,9 +15,12 @@ Run a separate Node process on the desktop that hosts the software applications:
 ### Unreal Engine
 
 - Uses Epic's official Unreal MCP Streamable HTTP endpoint, default `http://127.0.0.1:8000/mcp`.
-- Performs MCP initialize, initialized notification and `tools/list`.
-- Displays server identity, protocol version and discovered tool names in the Game Studio panel.
-- This stage is intentionally discovery-only: it does not invoke arbitrary upstream tools or make scene changes. A reviewed operation-to-tool mapping and a separate user-approval UI are required before mutations are enabled.
+- Performs MCP initialize, initialized notification and `tools/list`, and displays the editor identity and discovered tools.
+- Adds a small Omini Brain command planner for three bounded operations: read-only scene inspection, creation of one named point light, and moving a named actor to bounded XYZ coordinates.
+- Executes only the exact tool names configured by `OMINI_UNREAL_INSPECT_TOOL`, `OMINI_UNREAL_CREATE_TOOL`, and `OMINI_UNREAL_TRANSFORM_TOOL`.
+- Validates the configured tool's discovered JSON schema before calling it. The bridge never accepts a model-supplied raw tool name.
+- Mutations require a separate approval click in the panel. Arbitrary console, shell, Python, file, delete, and unrestricted tool execution are not exposed.
+- Current direct-tool mode only: if Epic's tool-search meta-tools are enabled, the panel explains that execution is disabled. Turn off **Enable Tool Search** in Unreal Editor preferences for this first approved-operation adapter.
 
 Unreal setup:
 1. Open the project in Unreal Editor.
@@ -47,6 +50,9 @@ OMINI_STUDIO_BRIDGE_TOKEN=replace-with-a-long-random-token
 OMINI_BLENDER_BRIDGE_TOKEN=use-the-same-token-as-the-blender-addon
 OMINI_UNREAL_MCP_URL=http://127.0.0.1:8000/mcp
 OMINI_STUDIO_BRIDGE_PORT=43127
+OMINI_UNREAL_INSPECT_TOOL=exact-read-only-tool-name
+OMINI_UNREAL_CREATE_TOOL=exact-spawn-actor-tool-name
+OMINI_UNREAL_TRANSFORM_TOOL=exact-transform-actor-tool-name
 ```
 
 For a hosted Omini frontend, add its exact origin to `OMINI_STUDIO_ALLOWED_ORIGINS` on the local bridge process, for example `https://your-omini-domain.example`. Do not use a wildcard. The browser panel still talks to the local loopback bridge; the hosted application server does not proxy desktop traffic.
@@ -58,13 +64,14 @@ npm run dev
 npm run studio:bridge
 ```
 
-Open the app from an allowed origin and select **3D Software** in the Game Studio header. Paste the bridge token into the panel, then connect Unreal or detect Blender.
+Open the app from an allowed origin and select **3D Software** in the Game Studio header. Paste the bridge token into the panel, then connect Unreal or detect Blender. Before using Unreal actions, map the three environment variables to exact tool names discovered from that editor. The selected tools must have schemas matching the documented fixed argument shapes; do not map them to console, scripting, delete, save, or other broad tools.
 
 ## Validation and known limits
 
-- Automated transport parsing and loopback-policy tests are included in `npm test`.
+- Automated transport parsing, loopback-policy, and bounded command-planner tests are included in `npm test`.
 - GitHub Actions is not configured for this branch at the time this stage was authored; tests and builds must still be run in a local checkout.
-- The Unreal connection has not been verified against an installed editor in this environment.
+- The Unreal connection and operation mappings have not been verified against an installed editor in this environment. Tool names and schemas differ by enabled toolsets; configure only exact, reviewed tools whose input schema matches the fixed operation contract.
+- Epic's current Unreal MCP documentation says tool-search mode is enabled by default. This first execution adapter deliberately requires direct tool listing; disable **Enable Tool Search** in Editor Preferences → Agentic Workflows → Model Context Protocol. Dynamic tool-search invocation is a later integration step.
 - The Blender add-on has not been executed inside Blender here. Install it and test on a disposable project before using important work.
 - Blender's official experimental MCP server warns that its default integration can execute generated Python without protective guards. Omini therefore uses its own limited add-on instead of enabling unrestricted code execution.
 - The local bridge requires the desktop Node process, Blender add-on and/or Unreal editor to be running on the same computer as the bridge.
@@ -76,8 +83,9 @@ Open the app from an allowed origin and select **3D Software** in the Game Studi
 - Constant-time token comparison in the Node bridge.
 - Separate Blender add-on token.
 - Named operation allowlists and Zod request validation.
-- No model-supplied arbitrary upstream Unreal tool invocation.
-- Human-click approval for Blender mutations in the panel.
+- No model-supplied arbitrary upstream Unreal tool invocation; only three Omini-owned operation IDs and exact locally configured tool names.
+- JSON-schema validation against the live Unreal tool schema before each call.
+- Human-click approval for every Unreal scene mutation and Blender mutation in the panel.
 - Asset paths are confined to configured directories and GLB imports are limited to 100 MB.
 
 ## References
