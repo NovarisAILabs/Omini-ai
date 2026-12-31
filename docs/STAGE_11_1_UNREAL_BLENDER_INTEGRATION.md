@@ -7,7 +7,7 @@ Add Unreal Engine and Blender as professional-software workspaces that Omini can
 ## Reuse strategy
 
 - **Unreal Engine:** integrate with Epic's official Unreal MCP server and Toolset Registry. Epic documents the default local endpoint as `http://127.0.0.1:8000/mcp`. Unreal MCP is experimental; toolsets expose editor functions and agent skills provide workflow guidance.
-- **Blender:** integrate through a user-installed Blender MCP implementation behind Omini's local stdio bridge. Keep the bridge implementation replaceable; do not hard-code a third-party fork's tool names or assume it is installed.
+- **Blender:** integrate through a user-installed Blender MCP implementation behind Omini's restricted local add-on bridge and read-only MCP endpoint. Keep the bridge implementation replaceable; do not hard-code a third-party fork's tool names or assume it is installed.
 - **Shared asset handoff:** use GLB/glTF as the default interchange format where possible; retain FBX when a target workflow needs it. Carry asset identity, source, licence, units, coordinate-system notes, material references and validation results alongside files.
 
 ## Implemented in this slice

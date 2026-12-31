@@ -11,6 +11,8 @@ test("Unreal and Blender adapters expose bounded, distinct operation sets", () =
   assert.ok(SOFTWARE_STUDIO_ADAPTERS.unreal.allowedOperations.includes("blueprint.edit"));
   assert.ok(!SOFTWARE_STUDIO_ADAPTERS.blender.allowedOperations.includes("blueprint.edit"));
   assert.ok(SOFTWARE_STUDIO_ADAPTERS.blender.allowedOperations.includes("geometry.create"));
+  assert.equal(SOFTWARE_STUDIO_ADAPTERS.blender.transport, "local-http-mcp");
+  assert.equal(SOFTWARE_STUDIO_ADAPTERS.blender.endpoint, "http://127.0.0.1:43127/mcp/blender");
   assert.equal(SOFTWARE_STUDIO_ADAPTERS.unreal.experimental, true);
 });
 
