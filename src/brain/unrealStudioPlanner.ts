@@ -103,3 +103,9 @@ export function normalizeAiUnrealDecision(value: unknown): UnrealStudioPlan {
   }
   throw new Error("Omini Brain selected an unsupported Unreal operation. No editor action was prepared.");
 }
+
+
+export function isActorPresentInSceneContext(actorName: string, sceneContext: string): boolean {
+  const candidate = actorName.trim().toLocaleLowerCase();
+  return candidate.length > 0 && sceneContext.toLocaleLowerCase().includes(candidate);
+}
