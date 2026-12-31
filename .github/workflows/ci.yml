@@ -17,6 +17,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check Blender add-on syntax
+        run: python -m py_compile blender-addon/omini_safe_bridge_addon.py
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Run tests
