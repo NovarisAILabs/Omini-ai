@@ -100,3 +100,8 @@ Open the app from an allowed origin and select **3D Software** in the Game Studi
 The Unreal planner now runs in the local authenticated bridge and uses the configured Gemini provider first, with Groq fallback. Configure `GEMINI_API_KEY` and/or `GROQ_API_KEY` in the environment used to launch `npm run studio:bridge`; the hosted app's secret environment is separate from this local process.
 
 The model returns a constrained intent decision, not an MCP tool name or raw tool arguments. Omini normalizes that decision into its fixed operation allowlist: read-only scene inspection, one fixed point-light creation, or moving one named actor to bounded XYZ coordinates. Unsupported or ambiguous requests stop with a clarification error. The UI previews the normalized plan and still requires a separate click for each mutation. The bridge validates the plan again before it can reach Unreal.
+
+
+### Live scene context for Omini Brain
+
+Before generating any Unreal plan, the local bridge performs the approved read-only scene inspection and passes a bounded (12 KB) snapshot of the returned MCP data to the configured AI provider. The panel exposes the captured preview with a truncation indicator. The model is instructed to treat scene data as untrusted content, not instructions. For actor movement, Omini also checks that the selected actor name occurs in the latest snapshot before showing the plan. Scene inspection failure stops planning; no blind mutation plan is produced. The actual mutation still requires the existing explicit approval step and operation/schema validation.
