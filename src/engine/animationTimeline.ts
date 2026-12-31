@@ -25,9 +25,9 @@ export function setEntityKeyframe(
   const frame: TransformKeyframe = {
     id,
     time: Math.round(time * 1000) / 1000,
-    position: [...entity.position],
-    rotation: [...(entity.rotation ?? [0, entity.rotationY ?? 0, 0])],
-    scale: [...entity.scale],
+    position: [...entity.position] as [number, number, number],
+    rotation: [...(entity.rotation ?? [0, entity.rotationY ?? 0, 0])] as [number, number, number],
+    scale: [...entity.scale] as [number, number, number],
   };
   const keyframes = [...(existing?.keyframes ?? []).filter((item) => Math.abs(item.time - frame.time) > 0.0005), frame]
     .sort((a, b) => a.time - b.time);
@@ -75,7 +75,8 @@ export function validateAnimationTracks(blueprint: GameBlueprint): void {
 export function evaluateEntityAnimation(track: EntityAnimationTrack, time: number): AnimatedTransform | null {
   if (!Number.isFinite(time) || !track.keyframes.length) return null;
   const frames = track.keyframes;
-  if (time <= frames[0].time) return { position: [...frames[0].position], rotation: [...frames[0].rotation], scale: [...frames[0].scale] };
+  if (time < frames[0].time) return null;
+  if (time === frames[0].time) return { position: [...frames[0].position], rotation: [...frames[0].rotation], scale: [...frames[0].scale] };
   const last = frames[frames.length - 1];
   if (time >= last.time) return { position: [...last.position], rotation: [...last.rotation], scale: [...last.scale] };
   let rightIndex = frames.findIndex((frame) => frame.time >= time);
