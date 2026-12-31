@@ -38,7 +38,7 @@ interface EditorWorkspaceProps {
 const axisLabels = ['X', 'Y', 'Z'] as const;
 
 export const EditorWorkspace: React.FC<EditorWorkspaceProps> = ({
-  blueprint, importedGlbs, selectedEntityId, onSelect, onPatch, onDelete, onDuplicate, transformMode, onTransformModeChange, terrainBrushMode, terrainBrushRadius, terrainBrushStrength, onTerrainBrushRadiusChange, onTerrainBrushStrengthChange, onTerrainBrushModeChange, onImport, onClose,
+  blueprint, importedGlbs, selectedEntityId, onSelect, onPatch, onDelete, onDuplicate, transformMode, onTransformModeChange, terrainBrushMode, terrainBrushRadius, terrainBrushStrength, onTerrainBrushRadiusChange, onTerrainBrushStrengthChange, onTerrainBrushModeChange, animationTime, animationDuration, animationPlaying, selectedTrackKeyframes, onAnimationTimeChange, onToggleAnimationPlayback, onAddKeyframe, onRemoveKeyframe, onImport, onClose,
 }) => {
   const [query, setQuery] = useState('');
   const selected = blueprint.entities.find((entity) => entity.id === selectedEntityId) ?? null;
