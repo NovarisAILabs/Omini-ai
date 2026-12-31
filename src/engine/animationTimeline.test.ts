@@ -25,11 +25,11 @@ test('animation evaluator interpolates position, rotation and scale between keyf
   assert.deepEqual(value?.scale, [2, 3, 4]);
 });
 
-test('animation evaluator holds the first and last keyed transforms outside the keyed range', () => {
+test('animation evaluator leaves the base transform before the first key and holds the last key afterward', () => {
   const first = { id: 'a', time: 2, position: [1, 2, 3] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], scale: [1, 1, 1] as [number, number, number] };
   const last = { ...first, id: 'b', time: 4, position: [4, 5, 6] as [number, number, number] };
   const track = { entityId: entity.id, keyframes: [first, last] };
-  assert.deepEqual(evaluateEntityAnimation(track, 0)?.position, first.position);
+  assert.equal(evaluateEntityAnimation(track, 0), null);
   assert.deepEqual(evaluateEntityAnimation(track, 8)?.position, last.position);
 });
 
